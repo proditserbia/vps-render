@@ -42,7 +42,8 @@
       "height": 1080,
       "fps": 30,
       "durationInFrames": 450,
-      "format": "mp4",
+      "format": "jpg",
+      "frame": 25,
       "label": "Static InSitu",
       "audio": "none"
     },

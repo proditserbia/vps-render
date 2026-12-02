@@ -97,7 +97,7 @@ export const StreetSocial: React.FC<{
   const brandFrame = index;
   return (
     <AbsoluteFill style={{ background: "black", overflow: "hidden" }}>
-      <Audio
+      <Audio volume={6.3}
         src={doohStaticAsset(`assets/audio/${family}-street-ambient.m4a`)}
       />
       <div

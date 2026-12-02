@@ -1,3 +1,4 @@
+import {readCrop, type Cover} from "../MediaFrame";
 import { StreetSocial } from "./StreetSocial";
 import { ArtistLAStatic } from "./ArtistLAStatic";
 import React from "react";
@@ -67,14 +68,23 @@ export function resolveDoohProps(family: Family, props: Input): ArtistLAProps {
   const start = props.videoStartMs as {type?:string;value?:number} | undefined;
   if (start !== undefined && (!start || start.type !== "number" || !Number.isSafeInteger(start.value) || start.value! < 0))
     throw new Error("Invalid videoStartMs: use non-negative integer milliseconds");
+  const covers = props.coverArt as {type?:string;value?:Cover[]} | undefined;
+  if(covers!==undefined && (covers.type!=='images'||!Array.isArray(covers.value)||covers.value.length<1||covers.value.length>3))throw new Error('Use 1-3 cover images');
+  const coverArt=covers?.value?.map((c,i)=>{
+    if(typeof c.uri!=='string'||!c.uri||!Number.isSafeInteger(c.startMs)||c.startMs<0||c.startMs>=15000||(i===0&&c.startMs!==0)||(i>0&&c.startMs<=covers.value![i-1].startMs))throw new Error('Invalid cover timing');
+    return {...c,crop:readCrop(c.crop)};
+  });
   return {
+    imageCrop: readCrop((props.featuredArtistImage as {crop?:unknown})?.crop),
+    videoCrop: readCrop((props.featuredVideo as {crop?:unknown})?.crop),
+    coverArt,
     videoStartMs: start?.value ?? 0,
     songTitleColor: color,
     artistName: slot("artistName", "text", "value"),
     songTitle: slot("songTitle", "text", "value"),
     pillCopy: slot("pillCopy", "text", "value"),
     featuredArtistImage: slot("featuredArtistImage", "image", "uri"),
-    featuredVideo: slot("featuredVideo", "video", "uri"),
+    featuredVideo: props.featuredVideo ? slot("featuredVideo", "video", "uri") : "",
     background:
       family === "la"
         ? artistLADefaults.background
@@ -133,7 +143,6 @@ const defaults: Input = {
     type: "image",
     uri: artistLADefaults.featuredArtistImage,
   },
-  featuredVideo: { type: "video", uri: artistLADefaults.featuredVideo },
 };
 export const UsDoohTestingCompositions = () => (
   <>

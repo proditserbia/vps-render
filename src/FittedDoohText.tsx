@@ -65,7 +65,7 @@ export function FittedDoohText(props: Fit & { style: React.CSSProperties }) {
         fontFamily: props.family,
         fontSize: size,
         whiteSpace: "pre",
-        lineHeight: 1,
+        lineHeight: props.style.lineHeight ?? 1,
       }}
     >
       {props.text}
@@ -79,14 +79,16 @@ export function FittedDoohSvgText(
     y: number;
     fill: string;
     textAnchor?: "middle" | "start";
+    alignTop?: boolean;
   },
 ) {
   const size = useFittedSize(props);
   const lines = props.text.split("\n");
+  const baseline = props.y - (props.alignTop ? Math.max(0, props.maxHeight - size * lines.length) : 0);
   return (
     <text
       x={props.x}
-      y={props.y}
+      y={baseline}
       fontFamily={props.family}
       fontSize={size}
       fill={props.fill}
@@ -94,7 +96,7 @@ export function FittedDoohSvgText(
       xmlSpace="preserve"
     >
       {lines.map((line, i) => (
-        <tspan key={i} x={props.x} y={props.y - (lines.length - 1 - i) * size}>
+        <tspan key={i} x={props.x} y={baseline - (lines.length - 1 - i) * size}>
           {line}
         </tspan>
       ))}

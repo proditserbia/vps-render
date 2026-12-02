@@ -1,9 +1,10 @@
+import {useCopyLayout} from "../copyLayout";
+import {MediaImage,MediaVideo,readCrop,readSafeArea,type SafeArea,type Crop,type Cover} from "../MediaFrame";
 import React from "react";
 import {
   AbsoluteFill,
   Composition,
   Img,
-  OffthreadVideo,
   Sequence,
   staticFile,
   useCurrentFrame,
@@ -21,7 +22,7 @@ import { DoohFonts, doohStaticAsset } from "../doohAssets";
 import { FittedDoohText } from "../FittedDoohText";
 
 type Variant = keyof typeof outputs;
-type Slot = string | { type?: string; value?: string | number; uri?: string };
+type Slot = string | { type?: string; value?: any; uri?: string; crop?: Crop };
 export type EmpInput = {
   outputVariant?: string;
   [key: string]: Slot | undefined;
@@ -43,6 +44,7 @@ type Copy = {
   fullAudio10: string;
   fullAudio15: string;
   artistLiner: string;
+  sourceAudio: string;
 };
 const read = (p: EmpInput, key: string, fallback = "") => {
   const v = p[key];
@@ -73,12 +75,13 @@ export function resolveEmp(p: EmpInput): Copy {
     "fullAudio10",
     "fullAudio15",
     "artistLiner",
+    "sourceAudio",
   ])
     result[key] = read(p, key);
   for (const key of ["verticalArtist", "verticalTitle"])
     if (result[key].length > 160) throw new Error(`${key} is too long`);
-  if (!result.featuredVideo && (readEmpStart(p.emp10InMs)!==0 || readEmpStart(p.emp15InMs)!==0))
-    throw new Error('EMP source start requires a featured video');
+  if (!result.featuredVideo && !result.sourceAudio && (readEmpStart(p.emp10InMs)!==0 || readEmpStart(p.emp15InMs)!==0))
+    throw new Error('EMP source start requires a video or source audio');
   return result as Copy;
 }
 export const empDefaults: EmpInput = {
@@ -154,19 +157,24 @@ const CopyBlock: React.FC<{
   video: boolean;
   profile: "landscape-10" | "landscape-15" | "social-10" | "social-15";
   motionTime: number;
-}> = ({ copy, vertical, video, profile, motionTime }) => {
+  safeArea?:SafeArea;
+}> = ({ copy, vertical, video, profile, motionTime, safeArea }) => {
   const artist =
     vertical && copy.verticalArtist ? copy.verticalArtist : copy.artistName;
   const title =
     vertical && copy.verticalTitle ? copy.verticalTitle : copy.songTitle;
+  const copyWidth=safeArea ? safeArea.width*(vertical?1080:1920) : vertical?820:1150;
+  const copyHeight=safeArea ? safeArea.height*(vertical?1920:1080)-110 : vertical?430:330;
+  if(copyWidth<120||copyHeight<24)throw new Error('The copy safe area is too small for artist, title and pill');
+  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight,vertical?118:128);
   const color = video ? copy.videoTextColor : copy.textColor;
   return (
     <div
       style={{
         position: "absolute",
-        left: vertical ? 80 : 130,
-        top: vertical ? 620 : 180,
-        width: vertical ? 820 : 1150,
+        left: safeArea ? safeArea.x*(vertical?1080:1920) : vertical ? 120 : 130,
+        top: safeArea ? safeArea.y*(vertical?1920:1080) : vertical ? 520 : 180,
+        width: safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150,
         color,
       }}
     >
@@ -174,22 +182,22 @@ const CopyBlock: React.FC<{
         style={video ? undefined : empCopyMotion(profile, "artist", motionTime)}
       >
         <Fit
-          text={artist}
+          text={layout.artist}
           bold
-          size={vertical ? 104 : 114}
-          width={vertical ? 820 : 1150}
-          height={vertical ? 220 : 120}
-          style={{ marginBottom: vertical ? "-.08em" : "-.1em" }}
+          size={layout.size}
+          width={safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150}
+          height={layout.artistHeight}
+          style={{ marginBottom: vertical ? 0 : -12 }}
         />
       </div>
       <div
         style={video ? undefined : empCopyMotion(profile, "title", motionTime)}
       >
         <Fit
-          text={title}
-          size={vertical ? 100 : 108}
-          width={vertical ? 820 : 1150}
-          height={vertical ? 210 : 110}
+          text={layout.title}
+          size={layout.size}
+          width={safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150}
+          height={layout.titleHeight}
           style={{
             color: video ? color : copy.songTitleColor,
             marginTop: 0,
@@ -200,7 +208,7 @@ const CopyBlock: React.FC<{
         style={{
           ...(video ? {} : empCopyMotion(profile, "pill", motionTime)),
           display: "inline-block",
-          marginTop: vertical ? 56 : 38,
+          marginTop: vertical ? 20 : 24,
           border: "3px solid currentColor",
           borderRadius: 8,
           padding: vertical ? "6px 12px" : "7px 12px",
@@ -211,7 +219,7 @@ const CopyBlock: React.FC<{
           prefix="Mega"
           family="MegaRoboto"
           baseSize={vertical ? 26 : 28}
-          maxWidth={vertical ? 730 : 1000}
+          maxWidth={Math.min(copyWidth-30,vertical ? 730 : 1000)}
           maxHeight={36}
           style={{}}
         />
@@ -225,6 +233,14 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
     { fps } = useVideoConfig();
   const copy = resolveEmp(input),
     variant = (input.outputVariant ?? "landscape-15") as Variant;
+  const imageSlot=input.featuredArtistImage as {crop?:Crop}|undefined;
+  const videoSlot=input.featuredVideo as {crop?:Crop}|undefined;
+  const profile=variant.startsWith('social')?'social':'landscape';
+  const imageCrop=readCrop((imageSlot as any)?.crops?.[profile]??imageSlot?.crop), videoCrop=readCrop((videoSlot as any)?.crops?.[profile]??videoSlot?.crop);
+  const safeArea=readSafeArea((input.safeAreas as any)?.value?.[profile]);
+  const covers=(input.coverArt as {value?:Cover[]}|undefined)?.value;
+  if(covers && (!Array.isArray(covers)||covers.length<1||covers.length>6||covers.some((c,i)=>!c||typeof c.uri!=='string'||!c.uri||!Number.isSafeInteger(c.startMs)||c.startMs<0||c.startMs>=15000||(i===0&&c.startMs!==0)||(i>0&&c.startMs<=covers[i-1].startMs))))throw new Error('Invalid EMP cover sequence');
+  covers?.forEach(c=>readCrop(c.crop));
   const spec = outputs[variant];
   if (!spec) throw new Error("Unknown EMP output");
   const banner = spec.format === "png";
@@ -273,7 +289,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
     >
       <DoohFonts prefix="Mega" />
       <EmpAudio
-        music={input._empPreparedAudio === '1' ? read(input,'_empMusic') : copy.featuredVideo ? src(copy.featuredVideo) : ''}
+        music={input._empPreparedAudio === '1' ? read(input,'_empMusic') : copy.sourceAudio ? src(copy.sourceAudio) : copy.featuredVideo ? src(copy.featuredVideo) : ''}
         fullMix={audio ? src(audio) : ""}
         liner={input._empPreparedAudio === '1' ? read(input,'_empLiner') : copy.artistLiner ? src(copy.artistLiner) : ""}
         short={short}
@@ -319,7 +335,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
               >
                 {video && copy.featuredVideo ? (
                   <Sequence from={timing.revealFrame} layout="none">
-                    <OffthreadVideo
+                    <MediaVideo crop={videoCrop}
                       src={src(copy.featuredVideo)}
                       trimBefore={timing.videoTrimBefore}
                       muted
@@ -331,7 +347,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                     />
                   </Sequence>
                 ) : (
-                  <Img
+                  <MediaImage crop={imageCrop} covers={covers}
                     src={src(copy.featuredArtistImage)}
                     style={{
                       width: "100%",
@@ -350,13 +366,14 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                   }}
                 />
                 <Logo
-                  x={vertical ? 80 : 1300}
-                  y={vertical ? 440 : 170}
-                  width={vertical ? 420 : 420}
+                  x={vertical ? 120 : 1290}
+                  y={vertical ? 376 : 182}
+                  width={vertical ? 380 : 430}
                   color={video ? copy.videoTextColor : copy.textColor}
                 />
                 <CopyBlock
                   copy={copy}
+                  safeArea={safeArea}
                   vertical={vertical}
                   video={video}
                   profile={
@@ -393,10 +410,11 @@ export const EmpCompositions = () => (
       const copy = resolveEmp(props as EmpInput);
       const spec = outputs[(props.outputVariant ?? "landscape-15") as Variant];
       if (!spec) throw new Error("Unknown EMP output");
-      if (spec.format !== 'png' && copy.featuredVideo) {
+      if (spec.format !== 'png' && (copy.featuredVideo || copy.sourceAudio)) {
         const short = String(props.outputVariant).endsWith('-10');
         const timing = empTiming(readEmpStart(props[short ? 'emp10InMs' : 'emp15InMs']), short);
-        await validateEmpSource(src(copy.featuredVideo), timing.requiredSeconds);
+        if(copy.featuredVideo)await validateEmpSource(src(copy.featuredVideo), timing.requiredSeconds);
+        if(copy.sourceAudio && !(short ? copy.fullAudio10 : copy.fullAudio15))await validateEmpSource(src(copy.sourceAudio), timing.requiredSeconds);
       }
       return {
         width: spec.width,

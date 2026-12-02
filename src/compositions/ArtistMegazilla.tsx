@@ -1,3 +1,7 @@
+import {megazillaProgress} from "./megazillaProgress";
+import {useCopyLayout} from "../copyLayout";
+import {MediaImage} from "../MediaFrame";
+import {framedMediaProjection} from '../mediaProjection';
 import {DoohVideo} from "../DoohVideo";
 import megazillaLogoEntry from "./megazilla-logo-entry.json";
 import { FittedDoohSvgText } from "../FittedDoohText";
@@ -69,7 +73,7 @@ function pose(e: Element, f: number) {
   let h = homography(Math.max(e.rect[2], 1), Math.max(e.rect[3], 1), corners);
   // Keep clear artist/title/button gaps in each element's local plane, so
   // the spacing follows the perspective throughout entry and exit.
-  const copyOffset: Record<string, number> = {openingTitle: -42, openingPill: -100, closingTitle: -20, closingPill: -25};
+  const copyOffset: Record<string, number> = {openingTitle: -57, openingPill: -150, closingTitle: -60, closingPill: -150};
   const offset = copyOffset[e.id] ?? 0;
   h[2] += h[1] * offset; h[5] += h[4] * offset; h[8] += h[7] * offset;
   const centerW = h[6] * e.rect[2] / 2 + h[7] * e.rect[3] / 2 + h[8];
@@ -107,9 +111,16 @@ const Tracked: React.FC<{
   element: Element;
   frame: number;
   props: ArtistLAProps;
-}> = ({ element: e, frame, props }) => {
+  copy: ReturnType<typeof useCopyLayout>;
+}> = ({ element: e, frame, props, copy }) => {
   const { fps } = useVideoConfig();
   const { opacity, h, frontFacing } = pose(e, frame);
+  // Keep each AE entry track, but flow title/pill after the measured copy.
+  // Text and pill planes use different local scales in the reference.
+  let copyOffset = e.kind === 'artist' || e.kind === 'title' ? -40 : 0;
+  if (e.kind === 'title') copyOffset += copy.artistHeight - 105;
+  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245) * (2.853 / 1.742);
+  h[2] += h[1] * copyOffset; h[5] += h[4] * copyOffset; h[8] += h[7] * copyOffset;
   const [, , width, height] = e.rect;
   if (
     !frontFacing ||
@@ -119,27 +130,39 @@ const Tracked: React.FC<{
     height < 0.01
   )
     return null;
+  const media = e.kind === 'image' || e.kind === 'video';
+  const restFrame = e.kind === 'image' ? 120 : 480;
+  const mask = media ? elements.find(item=>item.id===(e.kind==='image'?'photoMask':'videoMask')) : undefined;
+  const restCorners = mask ? pose(mask,restFrame).corners : [];
+  const visibleWidth = media ? Math.min(8248,Math.max(...restCorners.map(p=>p[0]))) : width;
+  const visibleHeight = media ? Math.min(2864,Math.max(...restCorners.map(p=>p[1]))) : height;
+  const imageCrop=props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
+  const mediaCrop=e.kind==='video' && props.featuredVideo ? props.videoCrop : imageCrop;
+  const coverage=mask ? visiblePolygon(pose(mask,frame).h,mask.rect[2],mask.rect[3]) : undefined;
+  const mediaMotion = media ? framedMediaProjection(h,pose(e,restFrame).h,width,height,visibleWidth,visibleHeight,mediaCrop,coverage) : h;
   const style: React.CSSProperties = {
     ...plane,
     width,
     height,
     opacity,
-    transform: matrix(h),
+    // Crop within the visible LED area, not the oversized reference image plane.
+    // Keep the original masks, player UI and projective motion independent.
+    transform: matrix(mediaMotion),
   };
   let child: React.ReactNode;
   if (e.kind === "image")
     child = (
-      <Img
-        src={asset(props.featuredArtistImage)}
+      <MediaImage
+        crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
       />
     );
   else if (e.kind === "video")
     child = (
       <Sequence from={Math.round((247 / 60) * fps)} layout="none">
-        <DoohVideo
+        <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((247/60)*fps)}
           videoStartMs={props.videoStartMs}
-          src={asset(props.featuredVideo)}
+          src={props.featuredVideo ? asset(props.featuredVideo) : ""}
           muted
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
@@ -176,29 +199,29 @@ const Tracked: React.FC<{
         <rect
           x={5}
           y={5}
-          width={width - 10}
-          height={height - 10}
-          rx={height * 0.15}
+          width={width * .68 - 10}
+          height={height * .48 - 10}
+          rx={height * 0.09}
           fill={e.id.startsWith("closing") ? "none" : "white"}
           stroke={e.id.startsWith("closing") ? "white" : "#202020"}
-          strokeWidth={10}
+          strokeWidth={7}
         />
         <FittedDoohSvgText
           text={props.pillCopy}
           prefix="Mega"
           family="MegaRoboto"
-          baseSize={height * 0.52}
-          maxWidth={width * 0.85}
-          maxHeight={height * 0.52}
-          x={width / 2}
-          y={height * 0.69}
+          baseSize={height * 0.28}
+          maxWidth={width * 0.56}
+          maxHeight={height * 0.28}
+          x={width * .68 / 2}
+          y={height * 0.34}
           textAnchor="middle"
           fill={e.id.startsWith("closing") ? "white" : "#202020"}
         />
       </svg>
     );
   else {
-    const text = e.kind === "title" ? props.songTitle : props.artistName;
+    const text = e.kind === "title" ? copy.title : copy.artist;
     const fill = e.id.startsWith("closing")
       ? "white"
       : e.kind === "title"
@@ -211,17 +234,10 @@ const Tracked: React.FC<{
         viewBox={`0 0 ${width} ${height}`}
         overflow="visible"
       >
-        <FittedDoohSvgText
-          text={text}
-          prefix="Mega"
-          family={e.kind === "title" ? "MegaBold" : "MegaExtra"}
-          baseSize={(e.fontSize ?? height) * 0.8}
-          maxWidth={width * 0.98}
-          maxHeight={height * 0.8}
-          x={0}
-          y={height * 0.8}
-          fill={fill}
-        />
+        <text fontFamily={e.kind === "title" ? "MegaBold" : "MegaExtra"}
+          fontSize={copy.size} fill={fill} xmlSpace="preserve">
+          {text.split('\n').map((line, i) => <tspan key={i} x={0} y={(i+1)*copy.size}>{line}</tspan>)}
+        </text>
       </svg>
     );
   }
@@ -236,9 +252,7 @@ const Progress: React.FC<{ id: string; frame: number }> = ({ id, frame }) => {
   const photo = id === "photoMask";
   const y = ht * (photo ? 0.952 : 0.752);
   const start = photo ? 0 : 0.05;
-  const progress = photo
-    ? 0.62 + (0.95 - 0.62) * Math.min(0.95, 0.2 + (frame / 60) * 0.197)
-    : Math.min(0.95, 0.46 + ((frame - 247) / (900 - 247)) * 0.5);
+  const progress = megazillaProgress(photo, frame);
   return (
     <div style={{ ...plane, width: w, height: ht, transform: matrix(h) }}>
       <svg width={w} height={ht}>
@@ -262,10 +276,12 @@ export const MegazillaCenter: React.FC<
   ArtistLAProps & { masked?: boolean }
 > = ({ masked = true, ...props }) => {
   const f = (useCurrentFrame() * 60) / useVideoConfig().fps;
+  const copy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 420, 105);
+  const openingCopy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 460, 115);
   const draw = (ids: string[]) =>
     elements
       .filter((e) => ids.includes(e.id))
-      .map((e) => <Tracked key={e.id} element={e} frame={f} props={props} />);
+      .map((e) => <Tracked key={e.id} element={e} frame={f} props={props} copy={e.id.startsWith('opening') ? openingCopy : copy} />);
   return (
     <div
       style={{
@@ -437,7 +453,7 @@ export const MegazillaSocial: React.FC<ArtistLAProps> = (props) => {
   ]);
   return (
     <AbsoluteFill style={{ background: "black", overflow: "hidden" }}>
-      <Audio src={doohStaticAsset("assets/audio/ny-street-ambient.m4a")} />
+      <Audio volume={6.3} src={doohStaticAsset("assets/audio/ny-street-ambient.m4a")} />
       <div
         style={{
           ...plane,
@@ -507,7 +523,6 @@ const appDefaults: Input = {
     type: "image",
     uri: megazillaDefaults.featuredArtistImage,
   },
-  featuredVideo: { type: "video", uri: megazillaDefaults.featuredVideo },
 };
 export const MegazillaCompositions = () => (
   <>

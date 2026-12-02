@@ -1,3 +1,6 @@
+import {MediaImage} from "../MediaFrame";
+import {framedMediaProjection} from '../mediaProjection';
+import {useCopyLayout} from "../copyLayout";
 import {DoohVideo} from "../DoohVideo";
 import { FittedDoohText } from "../FittedDoohText";
 import { doohStaticAsset, DoohFonts } from "../doohAssets";
@@ -7,6 +10,7 @@ import {
   Img,
   OffthreadVideo,
   Sequence,
+  Freeze,
   staticFile,
   useCurrentFrame,
   useVideoConfig,
@@ -202,9 +206,12 @@ const Copy: React.FC<{
   frame: number;
   video?: boolean;
 }> = ({ props, frame, video = false }) => {
+  // Keep the established short-copy size; fit a four-line credit to 140 px.
+  const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 850, 560, 170);
+  const layout = {...fitted, artistHeight:fitted.artistHeight * .9, titleHeight:fitted.titleHeight * .9};
   const left = video ? 85 : 1407;
-  const top = video ? 40 : 15;
-  const scale = video ? 0.82 : 1;
+  const top = video ? 40 : 23;
+  const scale = video ? 0.9 : 1;
   const artistTrack = video ? videoArtistEntry : measured.artist;
   const titleTrack = video ? measured.videoTitle : measured.title;
   const pillTrack = video ? measured.videoPill : measured.pill;
@@ -226,13 +233,13 @@ const Copy: React.FC<{
         settle={video}
       >
         <FittedDoohText
-          text={props.artistName}
+          text={layout.artist}
           prefix="LA"
           family="LAExtra"
-          baseSize={172}
+          baseSize={layout.size}
           maxWidth={850}
-          maxHeight={props.artistName.includes("\n") ? 136 : 172}
-          style={{ ...style, top }}
+          maxHeight={fitted.artistHeight}
+          style={{ ...style, top, lineHeight:.9 }}
         />
       </TextPlane>
       <TextPlane
@@ -242,15 +249,16 @@ const Copy: React.FC<{
         settle={video}
       >
         <FittedDoohText
-          text={props.songTitle}
+          text={layout.title}
           prefix="LA"
           family="LABold"
-          baseSize={160}
+          baseSize={layout.size}
           maxWidth={850}
-          maxHeight={160}
+          maxHeight={fitted.titleHeight}
           style={{
             ...style,
-            top: top + 136 * scale,
+            lineHeight:.9,
+            top: top + (layout.artistHeight + 12) * scale,
             fontFamily: "LABold",
             fontSize: 160,
             color: video ? "white" : (props.songTitleColor ?? "#142467"),
@@ -268,17 +276,17 @@ const Copy: React.FC<{
           text={props.pillCopy}
           prefix="LA"
           family="LARoboto"
-          baseSize={46}
+          baseSize={40}
           maxWidth={780}
-          maxHeight={46}
+          maxHeight={40}
           style={{
             ...style,
-            top: top + 340 * scale,
+            top: top + (layout.artistHeight + layout.titleHeight + 54) * scale,
             display: "inline-block",
             fontFamily: "LARoboto",
             fontSize: 46,
-            border: "6px solid currentColor",
-            padding: "18px 29px",
+            border: "5px solid currentColor",
+            padding: "14px 24px",
             opacity: interpolate(
               frame,
               video ? [346, 348] : [48, 50],
@@ -300,6 +308,9 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
   // The delivered AE sequence has distinct 60 FPS poses, including odd frames.
   // In-situ at 30 FPS samples the same timeline at every second master frame.
   const frame = (useCurrentFrame() * 60) / fps;
+  // The measured footage track includes the original demo video's crop.
+  // Frame new media in the settled visible player, then apply only its AE motion.
+  const footageCrop = props.featuredVideo ? props.videoCrop : props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
   // R2: hold until the measured artist/title exit begins at master frame 198.
   // Use the master timeline so 30 fps InSitu and 60 fps exports stay aligned.
   const logoExit = interpolate(frame, [198, 250], [0, 1], clamp);
@@ -310,6 +321,7 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
   const maskPoints = (videoMasks as Record<string, number[][]>)[
     Math.min(frame, 350)
   ];
+  const footageMotion = framedMediaProjection(sample(videoPlaneMeasured, frame), sample(videoPlaneMeasured, 350),1280,720,2235,894,footageCrop,maskPoints);
   const videoClip = maskPoints
     ? `polygon(${maskPoints.map(([x, y]) => `${x}px ${y}px`).join(",")})`
     : "polygon(0 0,0 0,0 0)";
@@ -339,14 +351,14 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
               transform: matrix(sample(photoMotion, frame)),
             }}
           >
-            <Img
-              src={asset(props.featuredArtistImage)}
+            <MediaImage
+              crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
               style={{
                 position: "absolute",
-                width: 3919.7,
-                height: 2204.8,
-                left: -1206.8,
-                top: -616,
+                width: 1615,
+                height: 975,
+                left: 0,
+                top: 0,
                 objectFit: "cover",
               }}
             />
@@ -367,12 +379,14 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
           )}
         </>
       )}
-      {/* Preserve the AE footage in-point (4.15 s), including its half-source-frame phase. */}
+      {/* The plane enters at 4.15 s; source playback starts at master frame 267.
+          Hold its first frame during the early turn, as in the manual LA final. */}
       <Sequence from={Math.round((249 / 60) * fps)}>
         <div style={{ ...plane, clipPath: videoClip, background: "#111" }}>
-          <DoohVideo
+          <Freeze active={Boolean(props.featuredVideo)} frame={Math.max(0, Math.floor((frame-267)*fps/60))}>
+          <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((249/60)*fps)}
             videoStartMs={props.videoStartMs}
-            src={asset(props.featuredVideo)}
+            src={props.featuredVideo ? asset(props.featuredVideo) : ""}
             muted
             style={{
               position: "absolute",
@@ -382,10 +396,11 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
               height: 720,
               objectFit: "cover",
               transformOrigin: "0 0",
-              transform: matrix(sample(videoPlaneMeasured, frame)),
-              filter: "brightness(.82)",
+              transform: matrix(footageMotion),
+              filter: "brightness(.70)",
             }}
           />
+          </Freeze>
           <div
             style={{
               ...plane,

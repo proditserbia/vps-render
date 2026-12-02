@@ -27,7 +27,7 @@ export async function validateEmpSource(src:string, minimum:number):Promise<void
       if(error)reject(error);else resolve();
     };
     const timer=setTimeout(()=>finish(new Error('EMP source metadata timed out')),15000);
-    media.onloadedmetadata=()=>finish(Number.isFinite(media.duration)&&media.duration+0.001>=minimum
+    media.onloadedmetadata=()=>finish(Number.isFinite(media.duration)&&media.duration+1/EMP_FPS>=minimum
       ? undefined : new Error(`EMP source needs at least ${minimum.toFixed(3)} seconds for the selected segment`));
     media.onerror=()=>finish(new Error('Cannot read the EMP source video'));
     media.preload='metadata';media.src=src;

@@ -1,3 +1,5 @@
+import {MediaImage} from "../MediaFrame";
+import {useCopyLayout} from "../copyLayout";
 import {DoohVideo} from "../DoohVideo";
 import { doohStaticAsset, DoohFonts, loadDoohFonts } from "../doohAssets";
 import React from "react";
@@ -247,6 +249,7 @@ const MovingCopy: React.FC<{
   const factor = opening ? 1.25 : video ? 0.975 : data.width < 1100 ? 1.03 : 1;
   const artistSize = 194 * factor,
     titleSize = 182 * factor;
+  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-x-47), opening ? 470 : 460, Math.min(artistSize,titleSize));
   const tracks = [
     video ? data.videoArtist : data.artist,
     video ? data.videoTitle : data.title,
@@ -257,7 +260,7 @@ const MovingCopy: React.FC<{
     : video
       ? [307, 327, 334]
       : [305, data.width > 1100 ? 344 : 342, 350];
-  const values = [props.artistName, props.songTitle, props.pillCopy];
+  const values = [layout.artist, layout.title, props.pillCopy];
   return (
     <>
       {tracks.map((track, i) => {
@@ -324,9 +327,8 @@ const MovingCopy: React.FC<{
           h = [...h];
           h[2] += (1 - progress) * (opening ? 600 : -850);
         }
-        const top = opening
-          ? [34, 223, 503][i]
-          : [48, 209, video ? 440 : 436][i];
+        const blockTop = opening ? 34 : 48;
+        const top = [blockTop, blockTop+layout.artistHeight+12, blockTop+layout.artistHeight+layout.titleHeight+28][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.
         if (h[6] * (x + 350) + h[7] * (top + 70) + h[8] < 0) {
@@ -346,7 +348,7 @@ const MovingCopy: React.FC<{
         const fit =
           i === 2
             ? Math.min(1, 24 / longest)
-            : Math.min(1, (opening ? 17 : 18) / longest, 1 / lines.length);
+            : 1;
         return (
           <div
             key={i}
@@ -391,13 +393,13 @@ const MovingCopy: React.FC<{
                 fontFamily:
                   i === 0 ? "GodzExtra" : i === 1 ? "GodzBold" : "GodzRoboto",
                 fontSize:
-                  (i === 0 ? artistSize : i === 1 ? titleSize : 55 * factor) *
+                  (i < 2 ? layout.size : 32 * factor) *
                   fit,
                 ...(i === 2
                   ? {
-                      border: `${6 * factor}px solid currentColor`,
-                      borderRadius: 19 * factor,
-                      padding: `${19 * factor}px ${28 * factor}px`,
+                      border: `${4 * factor}px solid currentColor`,
+                      borderRadius: 12 * factor,
+                      padding: `${10 * factor}px ${16 * factor}px`,
                       display: "inline-block",
                     }
                   : {}),
@@ -418,6 +420,8 @@ const Scene: React.FC<{
   const progressGradientId = React.useId().replace(/:/g, "");
   const { fps } = useVideoConfig();
   const frame = (useCurrentFrame() * 60) / fps;
+  const imageCrop = props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
+  const footageCrop = props.featuredVideo ? props.videoCrop : imageCrop;
   const data = scenes[name],
     center = name === "center";
   const side = name === "center" ? null : sideGraphics[name];
@@ -470,6 +474,10 @@ const Scene: React.FC<{
       photoH = photoH.map((v) => -v);
   }
   const uiH = center ? multiply(videoH, inverse(videoFinal)) : identity;
+  if(center){
+    const sy=4124/1280/(socialCenter?2864/1668:1);
+    videoH=multiply(uiH,[4124/1280,0,0,0,sy,(834-720*sy)*(footageCrop?.y??1/3),0,0,1]);
+  }
   // The strongest AE lens warp is not planar. Retain the prior UI there,
   // blending smoothly to the measured correction on either side of the turn.
   const sideUiBlend =
@@ -513,19 +521,11 @@ const Scene: React.FC<{
   // Cover the taller social photo area without inheriting the narrow LED crop.
   // Compensate for the social surface's vertical scale so the photograph keeps its aspect ratio.
   const socialPhotoScaleY = 2.25 / (2864 / 1668);
-  const photoSource = socialCenter
-    ? [
-        2.25,
-        0,
-        0,
-        0,
-        socialPhotoScaleY,
-        (804 - 720 * socialPhotoScaleY) / 2,
-        0,
-        0,
-        1,
-      ]
-    : data.photoSource;
+  const photoWidth=center?2878:name==='left'?1135:943;
+  const photoHeight=center?804:646;
+  const sx=Math.max(photoWidth/1280,photoHeight/720*(socialCenter?2864/1668:1));
+  const sy=sx/(socialCenter?2864/1668:1);
+  const photoSource=[sx,0,(photoWidth-1280*sx)*(imageCrop?.x??.5),0,sy,(photoHeight-720*sy)*(imageCrop?.y??1/3),0,0,1];
   let photoImageH = multiply(photoH, photoSource);
   if (center && frame >= 254 && frame <= 270) {
     const invImage = inverse(photoImageH);
@@ -581,8 +581,8 @@ const Scene: React.FC<{
                 frame={frame}
                 width={data.width}
               >
-                <Img
-                  src={asset(props.featuredArtistImage)}
+                <MediaImage
+                  crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                   style={{
                     ...plane,
                     width: 1280,
@@ -594,8 +594,8 @@ const Scene: React.FC<{
               </GodzillaSideWarp>
             )}
             {directPhoto && (
-              <Img
-                src={asset(props.featuredArtistImage)}
+              <MediaImage
+                crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                 style={{
                   ...plane,
                   width: 1280,
@@ -624,8 +624,8 @@ const Scene: React.FC<{
                     : polygon(data.photoMask),
                 }}
               >
-                <Img
-                  src={asset(props.featuredArtistImage)}
+                <MediaImage
+                  crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                   style={{
                     ...plane,
                     width: 1280,
@@ -723,11 +723,11 @@ const Scene: React.FC<{
                 style={{
                   ...plane,
                   transform: socialCenter
-                    ? "translateY(725px) scaleY(0.5824) translateY(-725px)"
+                    ? "translateY(460px) scaleY(0.5824) translateY(-460px)"
                     : undefined,
                 }}
               >
-                <Logo x={socialCenter ? 2900 : 3700} y={725} width={375} />
+                <Logo x={socialCenter ? 2900 : 3700} y={socialCenter ? 460 : 725} width={375} />
               </div>
             </div>
           )}
@@ -762,9 +762,9 @@ const Scene: React.FC<{
                   zIndex: 0,
                 }}
               >
-                <DoohVideo
+                <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((262/60)*fps)}
                   videoStartMs={props.videoStartMs}
-                  src={asset(props.featuredVideo)}
+                  src={props.featuredVideo ? asset(props.featuredVideo) : ""}
                   muted
                   style={{
                     ...plane,
@@ -799,13 +799,13 @@ const Scene: React.FC<{
                   style={{
                     ...plane,
                     transform: socialCenter
-                      ? "translateY(515px) scaleY(0.5824) translateY(-515px)"
+                      ? "translateY(430px) scaleY(0.5824) translateY(-430px)"
                       : undefined,
                   }}
                 >
                   <Buttons
                     x={socialCenter ? 2600 : 3400}
-                    y={515}
+                    y={socialCenter ? 430 : 515}
                     height={105}
                   />
                 </div>

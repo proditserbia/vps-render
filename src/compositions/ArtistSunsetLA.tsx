@@ -1,3 +1,4 @@
+import type {Crop,Cover} from "../MediaFrame";
 import { doohStaticAsset } from "../doohAssets";
 import React from "react";
 import { ArtistSunsetLAScene } from "./ArtistSunsetLAScene";
@@ -8,6 +9,9 @@ export type ArtistLAProps = {
   songTitle: string;
   songTitleColor?: string;
   videoStartMs?: number;
+  imageCrop?: Crop;
+  videoCrop?: Crop;
+  coverArt?: Cover[];
   pillCopy: string;
   featuredArtistImage: string;
   featuredVideo: string;

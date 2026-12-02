@@ -1,12 +1,12 @@
+import {MediaImage} from "../MediaFrame";
+import {FittedDoohText} from "../FittedDoohText";
+import {useCopyLayout} from "../copyLayout";
+import {DoohFonts} from "../doohAssets";
 import { doohStaticAsset } from "../doohAssets";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import {
   AbsoluteFill,
   Img,
-  staticFile,
-  delayRender,
-  continueRender,
-  cancelRender,
 } from "remotion";
 import type { ArtistLAProps } from "./ArtistSunsetLA";
 
@@ -14,71 +14,16 @@ import type { ArtistLAProps } from "./ArtistSunsetLA";
  * The reviewed motion's frame 25 is mid-entry and must not be mislabeled a settled still.
  */
 export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
-  const [handle] = useState(() => delayRender("Load LA static fonts"));
-  const [sizes, setSizes] = useState<{
-    artist: number;
-    song: number;
-    pill: number;
-  } | null>(null);
-  useEffect(() => {
-    Promise.all([
-      new FontFace(
-        "LAStaticDisplay",
-        `url("${doohStaticAsset("assets/fonts/YouTubeDisplay-ExtraBold.ttf")}")`,
-      ).load(),
-      new FontFace(
-        "LAStaticRoboto",
-        `url("${doohStaticAsset("assets/fonts/Roboto-Medium.ttf")}")`,
-      ).load(),
-    ])
-      .then((fonts) => {
-        fonts.forEach((font) => document.fonts.add(font));
-        const ctx = document.createElement("canvas").getContext("2d")!;
-        const fit = (
-          text: string,
-          font: string,
-          base: number,
-          width: number,
-        ) => {
-          ctx.font = `${base}px ${font}`;
-          return Math.min(
-            base,
-            ...text
-              .split("\n")
-              .map(
-                (line) =>
-                  (base * width) / Math.max(1, ctx.measureText(line).width),
-              ),
-          );
-        };
-        const lines =
-          props.artistName.split("\n").length +
-          props.songTitle.split("\n").length;
-        const base = Math.min(160, 360 / lines);
-        setSizes({
-          artist: fit(props.artistName, "LAStaticDisplay", base, 860),
-          song: fit(props.songTitle, "LAStaticDisplay", base, 860),
-          pill: fit(props.pillCopy, "LAStaticRoboto", 50, 780),
-        });
-      })
-      .catch(cancelRender);
-  }, [props.artistName, props.songTitle, props.pillCopy]);
-  useEffect(() => {
-    if (sizes) continueRender(handle);
-  }, [sizes, handle]);
-  if (!sizes) return null;
-  const songTop = 28 + sizes.artist * props.artistName.split("\n").length + 8;
-  const pillTop = Math.max(
-    380,
-    songTop + sizes.song * props.songTitle.split("\n").length + 45,
-  );
-  const image = /^(https?:|data:|blob:)/.test(props.featuredArtistImage)
-    ? props.featuredArtistImage
-    : staticFile(props.featuredArtistImage);
+  const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 780, 640, 170);
+  const layout = {...fitted, artistHeight:fitted.artistHeight*.92,titleHeight:fitted.titleHeight*.92};
+  const sizes = {artist:layout.size, song:layout.size, pill:50};
+  const songTop=20+layout.artistHeight+12;
+  const pillTop=songTop+layout.titleHeight+48;
   return (
-    <AbsoluteFill style={{ background: "white", color: "#222" }}>
-      <Img
-        src={image}
+    <AbsoluteFill style={{ background: "white", color: "#212121" }}>
+      <DoohFonts prefix="LA" />
+      <MediaImage
+        crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
         style={{
           position: "absolute",
           left: 0,
@@ -144,15 +89,16 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
         style={{
           position: "absolute",
           left: 1398,
-          top: 28,
+          top: 20,
           width: 860,
-          fontFamily: "LAStaticDisplay",
+          fontFamily: "LAExtra",
           fontSize: sizes.artist,
-          lineHeight: 1,
+          lineHeight: .92,
+          transform: 'scaleX(1.1)', transformOrigin:'top left',
           whiteSpace: "pre",
         }}
       >
-        {props.artistName}
+        {layout.artist}
       </div>
       <div
         style={{
@@ -160,14 +106,15 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           left: 1398,
           top: songTop,
           width: 860,
-          fontFamily: "LAStaticDisplay",
+          fontFamily: "LABold",
           fontSize: sizes.song,
-          lineHeight: 1,
+          lineHeight: .92,
+          transform: 'scaleX(1.1)', transformOrigin:'top left',
           whiteSpace: "pre",
           color: props.songTitleColor ?? "#466173",
         }}
       >
-        {props.songTitle}
+        {layout.title}
       </div>
       <div
         style={{
@@ -178,17 +125,17 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           border: "5px solid #222",
           borderRadius: 18,
           padding: "9px 24px",
-          fontFamily: "LAStaticRoboto",
+          fontFamily: "LARoboto",
           fontSize: sizes.pill,
           lineHeight: 1.2,
           whiteSpace: "pre",
         }}
       >
-        {props.pillCopy}
+        <FittedDoohText text={props.pillCopy} prefix="LA" family="LARoboto" baseSize={50} maxWidth={780} maxHeight={60} style={{padding:'5px 0'}} />
       </div>
       <Img
         src={doohStaticAsset("assets/la-sunset/logo-black.png")}
-        style={{ position: "absolute", left: 1850, top: 810, width: 415 }}
+        style={{ position: "absolute", left: 1784, top: 762, width: 550 }}
       />
     </AbsoluteFill>
   );

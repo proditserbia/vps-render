@@ -50,7 +50,7 @@ async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {
   if(!Number.isSafeInteger(inMs)||inMs<0)throw new Error('Invalid EMP source offset');
   const start=Math.round(inMs*fps/1000)/fps;
   const voiceStart=Math.round((short?.55:4.04)*fps)/fps;
-  const music=await normalizeTrack({ffmpeg,ffprobe,source:read(props.featuredVideo),temp,name:'music',start,duration,target:-18});
+  const music=await normalizeTrack({ffmpeg,ffprobe,source:read(props.sourceAudio)||read(props.featuredVideo),temp,name:'music',start,duration,target:-18});
   const voice=await normalizeTrack({ffmpeg,ffprobe,source:read(props.artistLiner),temp,name:'voice',duration:Math.max(.01,duration-voiceStart),target:-16});
   Object.assign(props,{_empPreparedAudio:'1',_empMusic:music.uri,_empLiner:voice.uri});
   return {props,reports:[music.report,voice.report]};

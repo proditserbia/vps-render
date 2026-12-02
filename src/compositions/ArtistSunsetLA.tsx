@@ -1,10 +1,11 @@
 import type {Crop,Cover} from "../MediaFrame";
+import type {ThemeProps} from '../templateTheme';
 import { doohStaticAsset } from "../doohAssets";
 import React from "react";
 import { ArtistSunsetLAScene } from "./ArtistSunsetLAScene";
 import { AbsoluteFill, Composition, Img } from "remotion";
 
-export type ArtistLAProps = {
+export type ArtistLAProps = ThemeProps & {
   artistName: string;
   songTitle: string;
   songTitleColor?: string;

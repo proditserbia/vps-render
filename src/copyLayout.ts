@@ -9,8 +9,9 @@ export function wrapCopy(
   measure: (s: string) => number,
 ): string[] {
   return text
-    .replace(/,\s*/g, ",\n")
+    .replace(/\r\n?/g, "\n")
     .split("\n")
+    .filter((line)=>line.trim())
     .flatMap((paragraph) => {
       const words = paragraph.trim().split(/\s+/);
       const lines: string[] = [];
@@ -33,21 +34,30 @@ export function measureCopy(
   maxHeight: number,
   base: number,
   measure: (s: string, kind: "artist" | "title", size: number) => number,
+  placement: 'dooh' | 'emp' = 'dooh',
 ) {
+  const explicit=(s:string)=>s.split(/\r?\n/).filter(l=>l.trim()).length;
+  if(!artist.trim()||!title.trim())throw new Error('Artist name and release title are required');
+  if(explicit(artist)+explicit(title)>6)throw new Error('Artist name + release title must use at most 6 lines');
   for (let size = base; size >= 12; size -= 1) {
     const a = wrapCopy(artist, width, (s) => measure(s, "artist", size));
     const t = wrapCopy(title, width, (s) => measure(s, "title", size));
-    if (
-      (a.length + t.length) * size <= maxHeight &&
-      a.every((s) => measure(s, "artist", size) <= width) &&
-      t.every((s) => measure(s, "title", size) <= width)
-    )
+    const lineCount=a.length+t.length;
+    if(lineCount>6)continue;
+    // Choose a readable plan within the height budget before freezing breaks.
+    const schedule=placement==='dooh' ? (lineCount===6?.75:1-(lineCount-2)*5/170) : 1;
+    const widest=Math.max(...a.map(s=>measure(s,'artist',size)),...t.map(s=>measure(s,'title',size)),1);
+    const fittedSize=Math.min(size,base*schedule,maxHeight/lineCount,size*width/widest);
+    if(fittedSize+0.001<Math.min(size,base*schedule))continue;
+    if(fittedSize>=12)
       return {
         artist: a.join("\n"),
         title: t.join("\n"),
-        size,
-        artistHeight: a.length * size,
-        titleHeight: t.length * size,
+        size:fittedSize,
+        artistHeight: a.length * fittedSize,
+        titleHeight: t.length * fittedSize,
+        lineCount,
+        leftShift:placement==='dooh' && lineCount===6,
       };
   }
   throw new Error("Copy cannot fit safely in this layout; shorten the text");
@@ -59,6 +69,7 @@ export function useCopyLayout(
   width: number,
   maxHeight: number,
   base: number,
+  placement: 'dooh' | 'emp' = 'dooh',
 ) {
   const [layout, setLayout] = useState({
     artist,
@@ -66,6 +77,8 @@ export function useCopyLayout(
     size: base,
     artistHeight: base,
     titleHeight: base,
+    lineCount:2,
+    leftShift:false,
   });
   const [initial] = useState(() => delayRender("Measure combined copy block"));
   useEffect(() => {
@@ -87,6 +100,7 @@ export function useCopyLayout(
               ctx.font = `${size}px ${prefix}${kind === "artist" ? "Extra" : "Bold"}`;
               return ctx.measureText(text).width;
             },
+            placement,
           ),
         );
         continueRender(handle);
@@ -98,6 +112,6 @@ export function useCopyLayout(
       continueRender(handle);
       continueRender(initial);
     };
-  }, [artist, title, prefix, width, maxHeight, base, initial]);
+  }, [artist, title, prefix, width, maxHeight, base, placement, initial]);
   return layout;
 }

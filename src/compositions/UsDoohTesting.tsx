@@ -1,4 +1,5 @@
 import {readCrop, type Cover} from "../MediaFrame";
+import {readTheme} from '../templateTheme';
 import { StreetSocial } from "./StreetSocial";
 import { ArtistLAStatic } from "./ArtistLAStatic";
 import React from "react";
@@ -75,6 +76,7 @@ export function resolveDoohProps(family: Family, props: Input): ArtistLAProps {
     return {...c,crop:readCrop(c.crop)};
   });
   return {
+    ...readTheme(props),
     imageCrop: readCrop((props.featuredArtistImage as {crop?:unknown})?.crop),
     videoCrop: readCrop((props.featuredVideo as {crop?:unknown})?.crop),
     coverArt,

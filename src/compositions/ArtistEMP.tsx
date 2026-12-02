@@ -1,4 +1,5 @@
 import {useCopyLayout} from "../copyLayout";
+import {readTheme,templateTheme} from '../templateTheme';
 import {MediaImage,MediaVideo,readCrop,readSafeArea,type SafeArea,type Crop,type Cover} from "../MediaFrame";
 import React from "react";
 import {
@@ -41,6 +42,7 @@ type Copy = {
   bannerColor: string;
   bannerTextColor: string;
   backgroundColor: string;
+  colorMode: string;
   fullAudio10: string;
   fullAudio15: string;
   artistLiner: string;
@@ -68,6 +70,8 @@ export function resolveEmp(p: EmpInput): Copy {
     if (result[key].length > 160) throw new Error(`${key} is too long`);
   // Ignore legacy role overrides on retries; current renders follow the fixed design.
   Object.assign(result,empPalette(read(p,'songTitleColor','#ff8732')));
+  const theme=templateTheme(readTheme(p));
+  Object.assign(result,{colorMode:theme.mode,textColor:theme.foreground,backgroundColor:theme.background});
   for (const key of [
     "featuredVideo",
     "verticalArtist",
@@ -166,7 +170,7 @@ const CopyBlock: React.FC<{
   const copyWidth=safeArea ? safeArea.width*(vertical?1080:1920) : vertical?820:1150;
   const copyHeight=safeArea ? safeArea.height*(vertical?1920:1080)-110 : vertical?430:330;
   if(copyWidth<120||copyHeight<24)throw new Error('The copy safe area is too small for artist, title and pill');
-  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight,vertical?118:128);
+  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight,vertical?118:128,'emp');
   const color = video ? copy.videoTextColor : copy.textColor;
   return (
     <div
@@ -215,7 +219,7 @@ const CopyBlock: React.FC<{
         }}
       >
         <FittedDoohText
-          text={copy.pillCopy}
+          text={copy.pillCopy.replace(/\s+/g,' ')}
           prefix="Mega"
           family="MegaRoboto"
           baseSize={vertical ? 26 : 28}
@@ -259,7 +263,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
           }}
         >
           <Fit
-            text={copy.artistName}
+            text={copy.artistName.replace(/\s+/g,' ')}
             bold
             size={26}
             width={270}
@@ -267,7 +271,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
             style={{ position: "absolute", left: 15, top: 5 }}
           />
           <Fit
-            text={copy.songTitle}
+            text={copy.songTitle.replace(/\s+/g,' ')}
             size={20}
             width={270}
             height={22}
@@ -319,7 +323,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
             }}
           >
             {bookend ? (
-              <EmpBrand time={short ? 2 : Math.min(time, 2)} />
+              <EmpBrand time={short ? 2 : Math.min(time, 2)} dark={copy.colorMode==='dark'} />
             ) : (
               <div
                 style={{
@@ -360,8 +364,8 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                   style={{
                     // Localized scrim travels with the media plane and remains beneath copy.
                     background: vertical
-                      ? 'linear-gradient(180deg,transparent 15%,rgba(0,0,0,.42) 30%,rgba(0,0,0,.42) 60%,transparent 80%)'
-                      : 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.28) 48%,transparent 82%)',
+                      ? `linear-gradient(180deg,transparent 15%,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42) 30%,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42) 60%,transparent 80%)`
+                      : `linear-gradient(90deg,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42),rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.28) 48%,transparent 82%)`,
                     pointerEvents:'none',
                   }}
                 />

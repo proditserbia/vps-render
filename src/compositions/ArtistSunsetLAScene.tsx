@@ -1,6 +1,7 @@
 import {MediaImage} from "../MediaFrame";
 import {framedMediaProjection} from '../mediaProjection';
 import {useCopyLayout} from "../copyLayout";
+import {templateTheme} from '../templateTheme';
 import {DoohVideo} from "../DoohVideo";
 import { FittedDoohText } from "../FittedDoohText";
 import { doohStaticAsset, DoohFonts } from "../doohAssets";
@@ -102,7 +103,7 @@ const photoMotion: Track = photoRefined.map((row) => [
   ...quadHomography(row.slice(1), 1615, 975),
 ]);
 
-const UI: React.FC<{ frame: number; photo?: boolean }> = ({ frame, photo }) => {
+const UI: React.FC<{ frame: number; photo?: boolean; leftShift?:boolean }> = ({ frame, photo, leftShift }) => {
   const progress = photo
     ? 56 + (frame / 60) * 1.1
     : 47.6 + (frame / 60 - 5.8) * 1.6;
@@ -110,7 +111,7 @@ const UI: React.FC<{ frame: number; photo?: boolean }> = ({ frame, photo }) => {
     <div
       style={{
         position: "absolute",
-        left: photo ? 310 : 55,
+        left: photo ? 310+(leftShift?280:0) : 55,
         right: photo ? 100 : 95,
         bottom: photo ? 85 : 115,
       }}
@@ -205,11 +206,12 @@ const Copy: React.FC<{
   props: ArtistLAProps;
   frame: number;
   video?: boolean;
-}> = ({ props, frame, video = false }) => {
-  // Keep the established short-copy size; fit a four-line credit to 140 px.
-  const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 850, 560, 170);
+  fitted: ReturnType<typeof useCopyLayout>;
+}> = ({ props, frame, fitted, video = false }) => {
+  // Share one measured line plan across the photo and video stages.
+  const theme=templateTheme(props);
   const layout = {...fitted, artistHeight:fitted.artistHeight * .9, titleHeight:fitted.titleHeight * .9};
-  const left = video ? 85 : 1407;
+  const left = video ? 85 : 1407-(fitted.leftShift?230:0);
   const top = video ? 40 : 23;
   const scale = video ? 0.9 : 1;
   const artistTrack = video ? videoArtistEntry : measured.artist;
@@ -222,7 +224,7 @@ const Copy: React.FC<{
     lineHeight: 1,
     transformOrigin: "top left",
     transform: `scale(${scale})`,
-    color: video ? "white" : "#202020",
+    color: video ? "white" : theme.foreground,
   };
   return (
     <>
@@ -273,15 +275,16 @@ const Copy: React.FC<{
       </TextPlane>
       <TextPlane track={pillTrack} frame={frame} start={video ? 346 : 48}>
         <FittedDoohText
-          text={props.pillCopy}
+          text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="LA"
           family="LARoboto"
           baseSize={40}
-          maxWidth={780}
+          maxWidth={fitted.leftShift?450:780}
           maxHeight={40}
           style={{
             ...style,
-            top: top + (layout.artistHeight + layout.titleHeight + 54) * scale,
+            left: fitted.leftShift && video ? 1000 : left,
+            top: fitted.leftShift ? (video?40:800) : top + (layout.artistHeight + layout.titleHeight + 54) * scale,
             display: "inline-block",
             fontFamily: "LARoboto",
             fontSize: 46,
@@ -304,6 +307,8 @@ const Copy: React.FC<{
 // AE animates the footage, frame matte and player graphics separately.
 // Keep these as independent vector tracks rather than stretching the whole player.
 export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
+  const fitted=useCopyLayout(props.artistName,props.songTitle,'LA',850,780,170);
+  const theme=templateTheme(props);
   const { fps } = useVideoConfig();
   // The delivered AE sequence has distinct 60 FPS poses, including odd frames.
   // In-situ at 30 FPS samples the same timeline at every second master frame.
@@ -334,11 +339,11 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
     clamp,
   );
   return (
-    <AbsoluteFill style={{ background: "#fff", overflow: "hidden" }}>
+    <AbsoluteFill data-copy-lines={fitted.lineCount} data-placement={fitted.leftShift?'left-shift':'default'} style={{ background: theme.background, overflow: "hidden" }}>
       <DoohFonts prefix="LA" />
       {frame < 304 && (
         <>
-          <div
+          <div style={{...plane,transform:`translateX(${fitted.leftShift?-230:0}px)`}}><div
             style={{
               position: "absolute",
               left: 0,
@@ -362,12 +367,12 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
                 objectFit: "cover",
               }}
             />
-            <UI frame={frame} photo />
-          </div>
-          {frame < 264 && <Copy props={props} frame={frame} />}
+            <UI frame={frame} photo leftShift={fitted.leftShift} />
+          </div></div>
+          {frame < 264 && <Copy props={props} frame={frame} fitted={fitted} />}
           {frame < 250 && (
             <Img
-              src={doohStaticAsset("assets/la-sunset/logo-black.png")}
+              src={doohStaticAsset(`assets/la-sunset/logo-${theme.dark?'white':'black'}.png`)}
               style={{
                 position: "absolute",
                 left: 1770,
@@ -467,7 +472,7 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
           )}
         </div>
       </Sequence>
-      <Copy props={props} frame={frame} video />
+      <Copy props={props} frame={frame} fitted={fitted} video />
     </AbsoluteFill>
   );
 };

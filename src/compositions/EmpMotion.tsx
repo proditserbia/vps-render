@@ -66,8 +66,8 @@ export function empCopyMotion(
 }
 
 /** Logo-only reference tracking, expressed in the original 1920x1080 brand plane. */
-export const EmpBrand: React.FC<{ time: number }> = ({ time }) => {
-  const asset = doohStaticAsset("assets/la-sunset/logo-black.png");
+export const EmpBrand: React.FC<{ time: number; dark?:boolean }> = ({ time, dark=false }) => {
+  const asset = doohStaticAsset(`assets/la-sunset/logo-${dark?'white':'black'}.png`);
   const triangle = rowAt(data.logo.triangle, (time * 30000) / 1001);
   return (
     <>

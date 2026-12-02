@@ -1,5 +1,6 @@
 import {MediaImage} from "../MediaFrame";
 import {useCopyLayout} from "../copyLayout";
+import {templateTheme} from '../templateTheme';
 import {DoohVideo} from "../DoohVideo";
 import { doohStaticAsset, DoohFonts, loadDoohFonts } from "../doohAssets";
 import React from "react";
@@ -245,11 +246,12 @@ const MovingCopy: React.FC<{
 }> = ({ data, frame, props, kind }) => {
   const opening = kind === "opening",
     video = kind === "video";
-  const x = opening ? 2964 : video ? 94 : 47;
+  const baseX = opening ? 2964 : video ? 94 : 47;
   const factor = opening ? 1.25 : video ? 0.975 : data.width < 1100 ? 1.03 : 1;
   const artistSize = 194 * factor,
     titleSize = 182 * factor;
-  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-x-47), opening ? 470 : 460, Math.min(artistSize,titleSize));
+  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?600:640, Math.min(artistSize,titleSize));
+  const x=baseX-(opening&&layout.leftShift?300:0),theme=templateTheme(props);
   const tracks = [
     video ? data.videoArtist : data.artist,
     video ? data.videoTitle : data.title,
@@ -260,7 +262,7 @@ const MovingCopy: React.FC<{
     : video
       ? [307, 327, 334]
       : [305, data.width > 1100 ? 344 : 342, 350];
-  const values = [layout.artist, layout.title, props.pillCopy];
+  const values = [layout.artist, layout.title, props.pillCopy.replace(/\s+/g,' ')];
   return (
     <>
       {tracks.map((track, i) => {
@@ -328,7 +330,7 @@ const MovingCopy: React.FC<{
           h[2] += (1 - progress) * (opening ? 600 : -850);
         }
         const blockTop = opening ? 34 : 48;
-        const top = [blockTop, blockTop+layout.artistHeight+12, blockTop+layout.artistHeight+layout.titleHeight+28][i];
+        const top = layout.leftShift&&i===2 ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+12, blockTop+layout.artistHeight+layout.titleHeight+28][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.
         if (h[6] * (x + 350) + h[7] * (top + 70) + h[8] < 0) {
@@ -349,9 +351,13 @@ const MovingCopy: React.FC<{
           i === 2
             ? Math.min(1, 24 / longest)
             : 1;
+        const docked=layout.leftShift&&i===2;
+        const itemX=docked?(opening?x:video?data.width-1300:210):x;
+        if(docked)h=identity;
         return (
           <div
             key={i}
+            data-copy-lines={layout.lineCount} data-placement={layout.leftShift?'left-shift':'default'}
             style={{
               ...plane,
               width: data.width,
@@ -379,21 +385,21 @@ const MovingCopy: React.FC<{
           >
             <FittedCopy
               text={values[i]}
-              maxWidth={Math.max(
+              maxWidth={docked?(opening?580:video?500:300):Math.max(
                 1,
                 data.width - x - 47 - (i === 2 ? 68 * factor : 0),
               )}
               style={{
                 ...plane,
-                left: x,
+                left: itemX,
                 top,
-                color: video ? "white" : i === 1 ? (props.songTitleColor ?? "#142467") : "#202020",
+                color: video ? "white" : i === 1 ? (props.songTitleColor ?? "#142467") : theme.foreground,
                 whiteSpace: "pre-line",
                 lineHeight: 1,
                 fontFamily:
                   i === 0 ? "GodzExtra" : i === 1 ? "GodzBold" : "GodzRoboto",
                 fontSize:
-                  (i < 2 ? layout.size : 32 * factor) *
+                  (i < 2 ? layout.size : (docked&&video?64:32) * factor) *
                   fit,
                 ...(i === 2
                   ? {
@@ -417,6 +423,8 @@ const Scene: React.FC<{
   props: ArtistGodzillaProps;
   socialCenter?: boolean;
 }> = ({ name, props, socialCenter = false }) => {
+  const theme=templateTheme(props);
+  const openingLayout=useCopyLayout(props.artistName,props.songTitle,'Godz',1113,640,227.5);
   const progressGradientId = React.useId().replace(/:/g, "");
   const { fps } = useVideoConfig();
   const frame = (useCurrentFrame() * 60) / fps;
@@ -541,7 +549,7 @@ const Scene: React.FC<{
   // AE silhouettes overlap here; the video matte alone includes both planes.
   const outsidePhoto =
     center && frame < 306 && photoOutline?.length
-      ? `polygon(evenodd, 0px 0px, 4124px 0px, 4124px 834px, 0px 834px, 0px 0px, ${[...photoOutline, photoOutline[0]].map(([x, y]) => `${x}px ${y}px`).join(",")})`
+      ? `polygon(evenodd, 0px 0px, 4124px 0px, 4124px 834px, 0px 834px, 0px 0px, ${[...photoOutline, photoOutline[0]].map(([x, y]) => `${x-(openingLayout.leftShift?300:0)}px ${y}px`).join(",")})`
       : undefined;
   return (
     <div
@@ -550,7 +558,7 @@ const Scene: React.FC<{
         width: data.width,
         height: 834,
         overflow: "hidden",
-        background: socialCenter && frame >= 306 ? "#111" : "white",
+        background: socialCenter && frame >= 306 ? "#111" : theme.background,
       }}
     >
       {center && (
@@ -570,6 +578,7 @@ const Scene: React.FC<{
               ...plane,
               width: data.width,
               height: 834,
+              transform: center&&openingLayout.leftShift?'translateX(-300px)':undefined,
               clipPath: data.photoMasks?.[String(Math.round(frame))]
                 ? polygon(data.photoMasks[String(Math.round(frame))])
                 : undefined,
@@ -643,7 +652,7 @@ const Scene: React.FC<{
                     background: "linear-gradient(transparent 65%,#0002)",
                   }}
                 />
-                {center && <Buttons x={98} y={581} height={75} />}
+                {center && <Buttons x={98+(openingLayout.leftShift?300:0)} y={581} height={75} />}
                 <Bar
                   width={center ? 2730 : data.width - 108}
                   y={center ? 721 : name === "left" ? 565 : 566}
@@ -709,7 +718,7 @@ const Scene: React.FC<{
                   transform: matrix(exitLogoH),
                 }}
               >
-                <Logo x={47} y={726} width={370} />
+                <Logo x={47} y={726} width={370} white={theme.dark} />
               </div>
             )}
           {center && (
@@ -727,7 +736,7 @@ const Scene: React.FC<{
                     : undefined,
                 }}
               >
-                <Logo x={socialCenter ? 2900 : 3700} y={socialCenter ? 460 : 725} width={375} />
+                <Logo x={socialCenter ? 2900 : 3700} y={socialCenter ? 460 : 725} width={375} white={theme.dark} />
               </div>
             </div>
           )}

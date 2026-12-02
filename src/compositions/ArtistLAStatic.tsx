@@ -1,6 +1,7 @@
 import {MediaImage} from "../MediaFrame";
 import {FittedDoohText} from "../FittedDoohText";
 import {useCopyLayout} from "../copyLayout";
+import {templateTheme} from '../templateTheme';
 import {DoohFonts} from "../doohAssets";
 import { doohStaticAsset } from "../doohAssets";
 import React from "react";
@@ -14,14 +15,16 @@ import type { ArtistLAProps } from "./ArtistSunsetLA";
  * The reviewed motion's frame 25 is mid-entry and must not be mislabeled a settled still.
  */
 export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
-  const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 780, 640, 170);
+  const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 780, 780, 170);
+  const theme=templateTheme(props), shift=fitted.leftShift?230:0;
   const layout = {...fitted, artistHeight:fitted.artistHeight*.92,titleHeight:fitted.titleHeight*.92};
   const sizes = {artist:layout.size, song:layout.size, pill:50};
   const songTop=20+layout.artistHeight+12;
-  const pillTop=songTop+layout.titleHeight+48;
+  const pillTop=fitted.leftShift?800:songTop+layout.titleHeight+48;
   return (
-    <AbsoluteFill style={{ background: "white", color: "#212121" }}>
+    <AbsoluteFill data-copy-lines={fitted.lineCount} data-placement={fitted.leftShift?'left-shift':'default'} style={{ background: theme.background, color: theme.foreground }}>
       <DoohFonts prefix="LA" />
+      <div style={{position:'absolute',inset:0,transform:`translateX(${-shift}px)`}}>
       <MediaImage
         crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
         style={{
@@ -38,7 +41,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
         src={doohStaticAsset("assets/la-sunset/like.png")}
         style={{
           position: "absolute",
-          left: 45,
+          left: 45+shift,
           top: 732,
           width: 172,
           height: 76,
@@ -48,7 +51,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
         src={doohStaticAsset("assets/la-sunset/subscribe.png")}
         style={{
           position: "absolute",
-          left: 245,
+          left: 245+shift,
           top: 732,
           width: 207,
           height: 76,
@@ -85,10 +88,11 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           background: "#ff0033",
         }}
       />
+      </div>
       <div
         style={{
           position: "absolute",
-          left: 1398,
+          left: 1398-shift,
           top: 20,
           width: 860,
           fontFamily: "LAExtra",
@@ -103,7 +107,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
       <div
         style={{
           position: "absolute",
-          left: 1398,
+          left: 1398-shift,
           top: songTop,
           width: 860,
           fontFamily: "LABold",
@@ -119,10 +123,10 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
       <div
         style={{
           position: "absolute",
-          left: 1398,
+          left: 1398-shift,
           top: pillTop,
-          maxWidth: 860,
-          border: "5px solid #222",
+          maxWidth: fitted.leftShift?500:860,
+          border: "5px solid currentColor",
           borderRadius: 18,
           padding: "9px 24px",
           fontFamily: "LARoboto",
@@ -131,10 +135,10 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           whiteSpace: "pre",
         }}
       >
-        <FittedDoohText text={props.pillCopy} prefix="LA" family="LARoboto" baseSize={50} maxWidth={780} maxHeight={60} style={{padding:'5px 0'}} />
+        <FittedDoohText text={props.pillCopy.replace(/\s+/g,' ')} prefix="LA" family="LARoboto" baseSize={50} maxWidth={fitted.leftShift?450:780} maxHeight={60} style={{padding:'5px 0'}} />
       </div>
       <Img
-        src={doohStaticAsset("assets/la-sunset/logo-black.png")}
+        src={doohStaticAsset(`assets/la-sunset/logo-${theme.dark?'white':'black'}.png`)}
         style={{ position: "absolute", left: 1784, top: 762, width: 550 }}
       />
     </AbsoluteFill>

@@ -1,5 +1,6 @@
 import {megazillaProgress} from "./megazillaProgress";
 import {useCopyLayout} from "../copyLayout";
+import {templateTheme} from '../templateTheme';
 import {MediaImage} from "../MediaFrame";
 import {framedMediaProjection} from '../mediaProjection';
 import {DoohVideo} from "../DoohVideo";
@@ -115,12 +116,33 @@ const Tracked: React.FC<{
 }> = ({ element: e, frame, props, copy }) => {
   const { fps } = useVideoConfig();
   const { opacity, h, frontFacing } = pose(e, frame);
+  const theme=templateTheme(props);
   // Keep each AE entry track, but flow title/pill after the measured copy.
   // Text and pill planes use different local scales in the reference.
   let copyOffset = e.kind === 'artist' || e.kind === 'title' ? -40 : 0;
   if (e.kind === 'title') copyOffset += copy.artistHeight - 105;
   if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245) * (2.853 / 1.742);
+  if(copy.leftShift && e.kind==='pill') copyOffset=0;
   h[2] += h[1] * copyOffset; h[5] += h[4] * copyOffset; h[8] += h[7] * copyOffset;
+  if(copy.leftShift && e.id.startsWith('opening') && (e.kind==='artist'||e.kind==='title')) {
+    // Post-translate the entire tracked plane, including perspective terms.
+    h[0]-=600*h[6]; h[1]-=600*h[7]; h[2]-=600*h[8];
+  }
+  if(copy.leftShift && e.kind==='pill') {
+    // Dock beside the logo at rest, retaining the pill's AE entry/exit track.
+    const opening=e.id.startsWith('opening');
+    const rest=pose(e,opening?120:480).h;
+    const dx=(opening?4780:1800)-rest[2]/rest[8];
+    const dy=(opening?2500:80)-rest[5]/rest[8];
+    const det=rest[0]*rest[4]-rest[1]*rest[3];
+    const lx=(dx*rest[4]-dy*rest[1])/det;
+    const ly=(dy*rest[0]-dx*rest[3])/det;
+    h[2]+=h[0]*lx+h[1]*ly; h[5]+=h[3]*lx+h[4]*ly; h[8]+=h[6]*lx+h[7]*ly;
+    if(opening){h[0]*=.6;h[3]*=.6;h[6]*=.6;h[1]*=.6;h[4]*=.6;h[7]*=.6;}
+  }
+  if(copy.leftShift && ['photoLike','photoSubscribe'].includes(e.id)){
+    h[0]+=600*h[6];h[1]+=600*h[7];h[2]+=600*h[8];
+  }
   const [, , width, height] = e.rect;
   if (
     !frontFacing ||
@@ -178,7 +200,7 @@ const Tracked: React.FC<{
   else if (e.kind.startsWith("logo-"))
     child = (
       <Img
-        src={doohStaticAsset(`assets/la-sunset/${e.kind}.png`)}
+        src={doohStaticAsset(`assets/la-sunset/${e.kind==='logo-black' && theme.dark ? 'logo-white' : e.kind}.png`)}
         style={{ width: "100%", height: "100%", objectFit: "contain" }}
       />
     );
@@ -202,12 +224,12 @@ const Tracked: React.FC<{
           width={width * .68 - 10}
           height={height * .48 - 10}
           rx={height * 0.09}
-          fill={e.id.startsWith("closing") ? "none" : "white"}
-          stroke={e.id.startsWith("closing") ? "white" : "#202020"}
+          fill={e.id.startsWith("closing") ? "none" : theme.background}
+          stroke={e.id.startsWith("closing") ? "white" : theme.foreground}
           strokeWidth={7}
         />
         <FittedDoohSvgText
-          text={props.pillCopy}
+          text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="Mega"
           family="MegaRoboto"
           baseSize={height * 0.28}
@@ -216,7 +238,7 @@ const Tracked: React.FC<{
           x={width * .68 / 2}
           y={height * 0.34}
           textAnchor="middle"
-          fill={e.id.startsWith("closing") ? "white" : "#202020"}
+          fill={e.id.startsWith("closing") ? "white" : theme.foreground}
         />
       </svg>
     );
@@ -226,7 +248,7 @@ const Tracked: React.FC<{
       ? "white"
       : e.kind === "title"
         ? (props.songTitleColor ?? "#142467")
-        : "#202020";
+        : theme.foreground;
     child = (
       <svg
         width={width}
@@ -276,12 +298,13 @@ export const MegazillaCenter: React.FC<
   ArtistLAProps & { masked?: boolean }
 > = ({ masked = true, ...props }) => {
   const f = (useCurrentFrame() * 60) / useVideoConfig().fps;
+  const theme=templateTheme(props);
   const copy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 420, 105);
   const openingCopy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 460, 115);
   const draw = (ids: string[]) =>
     elements
       .filter((e) => ids.includes(e.id))
-      .map((e) => <Tracked key={e.id} element={e} frame={f} props={props} copy={e.id.startsWith('opening') ? openingCopy : copy} />);
+      .map((e) => <Tracked key={e.id} element={e} frame={f} props={props} copy={e.id.startsWith('opening') || e.id.startsWith('photo') ? openingCopy : copy} />);
   return (
     <div
       style={{
@@ -289,7 +312,7 @@ export const MegazillaCenter: React.FC<
         width: 8248,
         height: 2864,
         overflow: "hidden",
-        background: "white",
+        background: theme.background,
         clipPath: masked
           ? "polygon(0 0,8248px 0,8248px 1666px,6544px 1666px,6544px 2864px,1704px 2864px,1704px 1666px,0 1666px)"
           : undefined,
@@ -329,6 +352,7 @@ export const MegazillaCenter: React.FC<
             width: 8248,
             height: 2864,
             clipPath: maskAt("photoMask", f),
+            transform:openingCopy.leftShift?'translateX(-600px)':undefined,
           }}
         >
           {draw(["photo", "photoLike", "photoSubscribe"])}

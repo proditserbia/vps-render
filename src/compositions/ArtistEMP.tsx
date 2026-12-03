@@ -1,3 +1,4 @@
+import {empVideoKey} from './empVideoSource';
 import {useCopyLayout} from "../copyLayout";
 import {readTheme,templateTheme} from '../templateTheme';
 import {MediaImage,MediaVideo,readCrop,readSafeArea,type SafeArea,type Crop,type Cover} from "../MediaFrame";
@@ -84,7 +85,8 @@ export function resolveEmp(p: EmpInput): Copy {
     result[key] = read(p, key);
   for (const key of ["verticalArtist", "verticalTitle"])
     if (result[key].length > 160) throw new Error(`${key} is too long`);
-  if (!result.featuredVideo && !result.sourceAudio && (readEmpStart(p.emp10InMs)!==0 || readEmpStart(p.emp15InMs)!==0))
+  result.featuredVideo = read(p,empVideoKey(p));
+  if (!result.featuredVideo && !result.sourceAudio && readEmpStart(p[String(p.outputVariant??'').endsWith('-10')?'emp10InMs':'emp15InMs'])!==0)
     throw new Error('EMP source start requires a video or source audio');
   return result as Copy;
 }
@@ -238,7 +240,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
   const copy = resolveEmp(input),
     variant = (input.outputVariant ?? "landscape-15") as Variant;
   const imageSlot=input.featuredArtistImage as {crop?:Crop}|undefined;
-  const videoSlot=input.featuredVideo as {crop?:Crop}|undefined;
+  const videoSlot=input[empVideoKey(input)] as {crop?:Crop}|undefined;
   const profile=variant.startsWith('social')?'social':'landscape';
   const imageCrop=readCrop((imageSlot as any)?.crops?.[profile]??imageSlot?.crop), videoCrop=readCrop((videoSlot as any)?.crops?.[profile]??videoSlot?.crop);
   const safeArea=readSafeArea((input.safeAreas as any)?.value?.[profile]);

@@ -1,3 +1,4 @@
+import {attachedProjection} from './copyMotion';
 import {megazillaProgress} from "./megazillaProgress";
 import {useCopyLayout} from "../copyLayout";
 import {templateTheme} from '../templateTheme';
@@ -63,15 +64,15 @@ const Fonts = () => <DoohFonts prefix="Mega" />;
 function pose(e: Element, f: number) {
   const r = rowAt(e.id === "videoLogo" ? megazillaLogoEntry : e.rows, f),
     corners = [r.slice(0, 2), r.slice(2, 4), r.slice(4, 6), r.slice(6, 8)];
-  // Essential-property UI offset in the Mega image instance.
-  if (e.id === "photoLike" || e.id === "photoSubscribe") {
-    const m = rowAt(elements.find((x) => x.id === "photoMask")!.rows, f);
-    corners.forEach((p) => {
-      p[0] += ((m[2] - m[0]) * 240) / 8779;
-      p[1] += ((m[3] - m[1]) * 240) / 8779;
-    });
-  }
   let h = homography(Math.max(e.rect[2], 1), Math.max(e.rect[3], 1), corners);
+  const photoButton=e.id === 'photoLike' || e.id === 'photoSubscribe';
+  if(photoButton){
+    const mask=elements.find(x=>x.id==='photoMask')!;
+    const m=rowAt(mask.rows,120),r0=rowAt(e.rows,120);
+    const restCorners=[r0.slice(0,2),r0.slice(2,4),r0.slice(4,6),r0.slice(6,8)].map(p=>[p[0]+(m[2]-m[0])*240/8779,p[1]+(m[3]-m[1])*240/8779]);
+    const restGraphic=homography(e.rect[2],e.rect[3],restCorners);
+    h=attachedProjection(photoProjection(mask.rect,mask.rows,f),photoProjection(mask.rect,mask.rows,120),restGraphic);
+  }
   // Keep clear artist/title/button gaps in each element's local plane, so
   // the spacing follows the perspective throughout entry and exit.
   const copyOffset: Record<string, number> = {openingTitle: -57, openingPill: -150, closingTitle: -60, closingPill: -150};
@@ -80,10 +81,10 @@ function pose(e: Element, f: number) {
   const centerW = h[6] * e.rect[2] / 2 + h[7] * e.rect[3] / 2 + h[8];
   const outgoingPhoto = e.id === "photo" || e.id === "photoMask";
   if (outgoingPhoto) h = photoProjection(e.rect, e.rows, f);
-  else if (centerW < 0) h = h.map(value => -value);
+  else if (!photoButton && centerW < 0) h = h.map(value => -value);
   const determinant = h[0]*(h[4]*h[8]-h[5]*h[7])-h[1]*(h[3]*h[8]-h[5]*h[6])+h[2]*(h[3]*h[7]-h[4]*h[6]);
   const w = h[6]*e.rect[2]/2+h[7]*e.rect[3]/2+h[8];
-  const frontFacing = Number.isFinite(determinant) && (outgoingPhoto || (Math.abs(w)>0.0001 && determinant / (w*w*w)>0));
+  const frontFacing = Number.isFinite(determinant) && (outgoingPhoto || photoButton || (Math.abs(w)>0.0001 && determinant / (w*w*w)>0));
   return { corners, opacity: r[8], h, frontFacing };
 }
 function maskAt(id: string, f: number) {
@@ -299,8 +300,8 @@ export const MegazillaCenter: React.FC<
 > = ({ masked = true, ...props }) => {
   const f = (useCurrentFrame() * 60) / useVideoConfig().fps;
   const theme=templateTheme(props);
-  const copy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 420, 105);
-  const openingCopy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 460, 115);
+  const copy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 350, 105);
+  const openingCopy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 380, 115);
   const draw = (ids: string[]) =>
     elements
       .filter((e) => ids.includes(e.id))

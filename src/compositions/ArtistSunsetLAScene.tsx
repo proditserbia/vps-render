@@ -1,3 +1,4 @@
+import {settledCopyMotion} from './copyMotion';
 import {MediaImage} from "../MediaFrame";
 import {framedMediaProjection} from '../mediaProjection';
 import {useCopyLayout} from "../copyLayout";
@@ -173,32 +174,7 @@ const TextPlane: React.FC<{
   children: React.ReactNode;
 }> = ({ track, frame, start, settle = false, children }) => {
   if (frame < start || track.length === 0) return null;
-  const h = sample(track, frame);
-  let transform = matrix(h);
-  if (settle && frame >= 370) {
-    // The entrance has ended. Remove the residual measured perspective so
-    // Chrome cannot keep a different glyph raster scale on each render worker.
-    // The local affine approximation preserves position and scale at the copy center.
-    const x = 350,
-      y = 180;
-    const w = h[6] * x + h[7] * y + h[8];
-    const u = (h[0] * x + h[1] * y + h[2]) / w;
-    const v = (h[3] * x + h[4] * y + h[5]) / w;
-    const a = (h[0] - u * h[6]) / w;
-    const c = (h[1] - u * h[7]) / w;
-    const b = (h[3] - v * h[6]) / w;
-    const d = (h[4] - v * h[7]) / w;
-    const e = u - a * x - c * y;
-    const f = v - b * x - d * y;
-    const affine = [a, c, e, b, d, f, 0, 0, 1];
-    const mix = interpolate(frame, [370, 382], [0, 1], clamp);
-    transform =
-      frame >= 382
-        ? `matrix(${a},${b},${c},${d},${e},${f})`
-        : matrix(
-            h.map((value, i) => (value / w) * (1 - mix) + affine[i] * mix),
-          );
-  }
+  const transform = matrix(settledCopyMotion(track,frame,settle));
   return <div style={{ ...plane, transform }}>{children}</div>;
 };
 
@@ -273,7 +249,7 @@ const Copy: React.FC<{
           }}
         />
       </TextPlane>
-      <TextPlane track={pillTrack} frame={frame} start={video ? 346 : 48}>
+      <TextPlane track={pillTrack} frame={frame} start={video ? 346 : 48} settle={video}>
         <FittedDoohText
           text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="LA"

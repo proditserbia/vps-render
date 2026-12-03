@@ -250,7 +250,7 @@ const MovingCopy: React.FC<{
   const factor = opening ? 1.25 : video ? 0.975 : data.width < 1100 ? 1.03 : 1;
   const artistSize = 194 * factor,
     titleSize = 182 * factor;
-  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?600:640, Math.min(artistSize,titleSize));
+  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?510:540, Math.min(artistSize,titleSize));
   const x=baseX-(opening&&layout.leftShift?300:0),theme=templateTheme(props);
   const tracks = [
     video ? data.videoArtist : data.artist,
@@ -424,7 +424,7 @@ const Scene: React.FC<{
   socialCenter?: boolean;
 }> = ({ name, props, socialCenter = false }) => {
   const theme=templateTheme(props);
-  const openingLayout=useCopyLayout(props.artistName,props.songTitle,'Godz',1113,640,227.5);
+  const openingLayout=useCopyLayout(props.artistName,props.songTitle,'Godz',1113,540,227.5);
   const progressGradientId = React.useId().replace(/:/g, "");
   const { fps } = useVideoConfig();
   const frame = (useCurrentFrame() * 60) / fps;
@@ -514,10 +514,12 @@ const Scene: React.FC<{
   const sideButtonY = name === "left" ? 482 : 485;
   // The incoming logo has its own AE motion, independent of the video plane.
   const logoH = center ? sample([...logoEntry, ...(data.logo ?? [])], frame) : identity;
-  const buttonsH =
-    data.buttons?.length && frame >= data.buttons[0][0]
-      ? sample(data.buttons, frame)
-      : uiH;
+  // The first independently measured button row (284) has negative w at
+  // the buttons and hides them for one output frame. Keep the settled local
+  // calibration, but animate it on the video's continuous surface.
+  const buttonsH = data.buttons?.length
+    ? multiply(uiH, sample(data.buttons, 362))
+    : uiH;
   const bar = data.bar?.length ? sample(data.bar, frame) : [0, 684, 1700, 684];
   const lastBarFrame = data.bar?.[data.bar.length - 1]?.[0] ?? 362;
   if (frame > lastBarFrame) bar[2] += (frame - lastBarFrame) * 1.45;
@@ -652,7 +654,7 @@ const Scene: React.FC<{
                     background: "linear-gradient(transparent 65%,#0002)",
                   }}
                 />
-                {center && <Buttons x={98+(openingLayout.leftShift?300:0)} y={581} height={75} />}
+                
                 <Bar
                   width={center ? 2730 : data.width - 108}
                   y={center ? 721 : name === "left" ? 565 : 566}
@@ -678,6 +680,7 @@ const Scene: React.FC<{
                 />
               </div>
             </div>
+            {center && <div style={{...plane, transform:matrix(multiply(photoH,[1,0,98+(openingLayout.leftShift?300:0),0,1,581,0,0,1]))}}><Buttons x={0} y={0} height={75} /></div>}
             {!center && (
               <>
                 <div style={{ ...plane, transform: matrix(likeCorrection) }}>

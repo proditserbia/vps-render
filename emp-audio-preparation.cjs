@@ -39,6 +39,11 @@ async function normalizeTrack({ffmpeg,ffprobe,source,temp,name,start=0,duration,
   return {uri:'data:audio/wav;base64,'+(await fs.readFile(output)).toString('base64'),report:{name,inputLufs:m.input_i,targetLufs:finite?target:null,repairedChannel:active===null?null:active===0?'left-to-both':'right-to-both'}};
 }
 
+function empMusicSource(props) {
+  const short=String(props.outputVariant??'').endsWith('-10');
+  return read(props.sourceAudio)||read(short ? props.featuredVideo10 : undefined)||read(props.featuredVideo);
+}
+
 async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {
   const props={...(options.inputProps??{})};
   // Never trust caller-provided internal prepared sources.
@@ -50,9 +55,9 @@ async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {
   if(!Number.isSafeInteger(inMs)||inMs<0)throw new Error('Invalid EMP source offset');
   const start=Math.round(inMs*fps/1000)/fps;
   const voiceStart=Math.round((short?.55:4.04)*fps)/fps;
-  const music=await normalizeTrack({ffmpeg,ffprobe,source:read(props.sourceAudio)||read(props.featuredVideo),temp,name:'music',start,duration,target:-18});
+  const music=await normalizeTrack({ffmpeg,ffprobe,source:empMusicSource(props),temp,name:'music',start,duration,target:-18});
   const voice=await normalizeTrack({ffmpeg,ffprobe,source:read(props.artistLiner),temp,name:'voice',duration:Math.max(.01,duration-voiceStart),target:-16});
   Object.assign(props,{_empPreparedAudio:'1',_empMusic:music.uri,_empLiner:voice.uri});
   return {props,reports:[music.report,voice.report]};
 }
-module.exports={prepareEmpAudio,normalizeTrack};
+module.exports={prepareEmpAudio,normalizeTrack,empMusicSource};

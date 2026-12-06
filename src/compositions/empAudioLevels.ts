@@ -13,9 +13,12 @@ export function empMusicLevel(frame:number,fps:number,durationInFrames:number,vo
   const time=frame/fps;
   const voiceStart=Math.round((short?0.55:4.04)*fps)/fps;
   const end=durationInFrames/fps;
+  const smooth=(v:number)=>{const x=Math.max(0,Math.min(1,v));return x*x*(3-2*x);};
+  // Start the 10s ad already part-ducked instead of squeezing a 1.5s fade
+  // into the 0.55s before its early VO. Preserve VO timing and sync.
+  const attack=1.5,release=1.5;
   const duck=hasLiner && voiceDuration>0
-    ? interpolate(time,[voiceStart-0.18,voiceStart,voiceStart+voiceDuration,voiceStart+voiceDuration+0.3],
-      [0.8,EMP_DUCKED_MUSIC_GAIN,EMP_DUCKED_MUSIC_GAIN,0.8],clamp)
+    ? 0.8-(0.8-EMP_DUCKED_MUSIC_GAIN)*smooth((time-(voiceStart-attack))/attack)*(1-smooth((time-(voiceStart+voiceDuration))/release))
     : 0.8;
   return duck*interpolate(time,[0,0.08,end-0.35,end],[0,1,1,0],clamp);
 }

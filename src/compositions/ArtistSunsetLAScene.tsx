@@ -174,7 +174,8 @@ const TextPlane: React.FC<{
   children: React.ReactNode;
 }> = ({ track, frame, start, settle = false, children }) => {
   if (frame < start || track.length === 0) return null;
-  const transform = matrix(settledCopyMotion(track,frame,settle));
+  const h=settledCopyMotion(track,frame,settle);
+  const transform = matrix(h);
   return <div style={{ ...plane, transform }}>{children}</div>;
 };
 
@@ -191,8 +192,9 @@ const Copy: React.FC<{
   const top = video ? 40 : 23;
   const scale = video ? 0.9 : 1;
   const artistTrack = video ? videoArtistEntry : measured.artist;
-  const titleTrack = video ? measured.videoTitle : measured.title;
-  const pillTrack = video ? measured.videoPill : measured.pill;
+  const titleTrack = video ? measured.videoTitle : frame>=194 ? measured.artist : measured.title;
+  // Exit the photo copy as one surface: independent tracks cross multiline text.
+  const pillTrack = video ? measured.videoPill : frame>=194 ? measured.artist : measured.pill;
   const style: React.CSSProperties = {
     position: "absolute",
     left,
@@ -249,7 +251,7 @@ const Copy: React.FC<{
           }}
         />
       </TextPlane>
-      <TextPlane track={pillTrack} frame={frame} start={video ? 346 : 48} settle={video}>
+      <TextPlane track={video ? [[346,1,0,180,0,1,0,0,0,1],[355,1,0,140,0,1,0,0,0,1],[364,1,0,60,0,1,0,0,0,1],[373,1,0,10,0,1,0,0,0,1],[382,1,0,0,0,1,0,0,0,1]] : pillTrack} frame={frame} start={video ? 346 : 48} settle={video}>
         <FittedDoohText
           text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="LA"

@@ -121,8 +121,8 @@ const Tracked: React.FC<{
   // Keep each AE entry track, but flow title/pill after the measured copy.
   // Text and pill planes use different local scales in the reference.
   let copyOffset = e.kind === 'artist' || e.kind === 'title' ? -40 : 0;
-  if (e.kind === 'title') copyOffset += copy.artistHeight - 105;
-  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245) * (2.853 / 1.742);
+  if (e.kind === 'title') copyOffset += copy.artistHeight - 105 + copy.size*.38;
+  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245 + copy.size*.5) * (2.853 / 1.742);
   if(copy.leftShift && e.kind==='pill') copyOffset=0;
   h[2] += h[1] * copyOffset; h[5] += h[4] * copyOffset; h[8] += h[7] * copyOffset;
   if(copy.leftShift && e.id.startsWith('opening') && (e.kind==='artist'||e.kind==='title')) {
@@ -614,3 +614,4 @@ export const MegazillaCompositions = () => (
     ))}
   </>
 );
+

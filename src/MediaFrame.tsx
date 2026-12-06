@@ -62,21 +62,21 @@ export function MediaImage({
   clockOffsetFrames?: number;
 }) {
   const time = mediaClockMs(useCurrentFrame(), useVideoConfig().fps, clockOffsetFrames);
-  const eligible = covers?.filter((c) => c.startMs <= time) ?? [];
-  const current = eligible[eligible.length - 1];
-  return (
-    <MediaFrame style={style} crop={current?.crop ?? crop}>
-      <Img
-        src={mediaUri(current?.uri ?? src)}
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          objectPosition: `${(current?.crop?.x ?? crop?.x ?? 0.5) * 100}% ${(current?.crop?.y ?? crop?.y ?? 1 / 3) * 100}%`,
-        }}
-      />
-    </MediaFrame>
-  );
+  const index=covers?.reduce((last,c,i)=>c.startMs<=time?i:last,-1) ?? -1;
+  const current=index>=0?covers![index]:undefined;
+  const previous=index>0?covers![index-1]:undefined;
+  const next=index>=0?covers?.[index+1]:undefined;
+  const duration=current&&previous?Math.min(500,(current.startMs-previous.startMs)/2,next?(next.startMs-current.startMs)/2:500):0;
+  const progress=duration?Math.max(0,Math.min(1,(time-current!.startMs)/duration)):1;
+  const blend=progress*progress*(3-2*progress);
+  const layer=(uri:string,c:Crop|undefined,opacity:number)=><MediaFrame style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity}} crop={c}>
+    <Img src={mediaUri(uri)} style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${(c?.x??.5)*100}% ${(c?.y??1/3)*100}%`}}/>
+  </MediaFrame>;
+  return <div style={{...style,position:style?.position??'relative',overflow:'hidden'}}>
+    {previous && blend<1 && layer(previous.uri,previous.crop??crop,1)}
+    {layer(current?.uri??src,current?.crop??crop,blend)}
+  </div>;
+
 }
 export function MediaFrame({
   style,

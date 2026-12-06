@@ -250,7 +250,7 @@ const MovingCopy: React.FC<{
   const factor = opening ? 1.25 : video ? 0.975 : data.width < 1100 ? 1.03 : 1;
   const artistSize = 194 * factor,
     titleSize = 182 * factor;
-  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?510:540, Math.min(artistSize,titleSize));
+  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?420:480, Math.min(artistSize,titleSize));
   const x=baseX-(opening&&layout.leftShift?300:0),theme=templateTheme(props);
   const tracks = [
     video ? data.videoArtist : data.artist,
@@ -330,7 +330,8 @@ const MovingCopy: React.FC<{
           h[2] += (1 - progress) * (opening ? 600 : -850);
         }
         const blockTop = opening ? 34 : 48;
-        const top = layout.leftShift&&i===2 ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+12, blockTop+layout.artistHeight+layout.titleHeight+28][i];
+        const gap=Math.max(24,layout.size*.25);
+        const top = layout.leftShift&&i===2 ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+gap, blockTop+layout.artistHeight+layout.titleHeight+2.5*gap][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.
         if (h[6] * (x + 350) + h[7] * (top + 70) + h[8] < 0) {

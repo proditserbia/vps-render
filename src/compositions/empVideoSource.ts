@@ -1,7 +1,8 @@
-/** The optional short edit affects both 10s formats, never 15s or banners. */
-export function empVideoKey(input: Record<string, unknown>): 'featuredVideo10' | 'featuredVideo' {
-  const value=input.featuredVideo10;
-  const uri=typeof value==='string'?value:(value as {uri?:unknown;value?:unknown}|undefined)?.uri ?? (value as {value?:unknown}|undefined)?.value;
-  return String(input.outputVariant??'').endsWith('-10') && typeof uri==='string' && uri.trim()
-    ? 'featuredVideo10' : 'featuredVideo';
+/** Social-specific edits override shared edits only for their exact output. */
+export function empVideoKey(input: Record<string, unknown>): 'featuredVideoSocial10' | 'featuredVideoSocial15' | 'featuredVideo10' | 'featuredVideo' {
+ const has=(key:string)=>{const v=input[key];return typeof v==='string'?Boolean(v.trim()):Boolean((v as {uri?:string;value?:string})?.uri||(v as {value?:string})?.value);};
+ const variant=String(input.outputVariant??'');
+ if(variant==='social-10' && has('featuredVideoSocial10'))return 'featuredVideoSocial10';
+ if(variant==='social-15' && has('featuredVideoSocial15'))return 'featuredVideoSocial15';
+ return variant.endsWith('-10') && has('featuredVideo10') ? 'featuredVideo10':'featuredVideo';
 }

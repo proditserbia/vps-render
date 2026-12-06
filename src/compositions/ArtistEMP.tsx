@@ -1,6 +1,6 @@
 import {empVideoKey} from './empVideoSource';
 import {useCopyLayout} from "../copyLayout";
-import {readTheme,templateTheme} from '../templateTheme';
+import {readTheme,templateTheme,lightForeground} from '../templateTheme';
 import {MediaImage,MediaVideo,readCrop,readSafeArea,type SafeArea,type Crop,type Cover} from "../MediaFrame";
 import React from "react";
 import {
@@ -86,7 +86,7 @@ export function resolveEmp(p: EmpInput): Copy {
   for (const key of ["verticalArtist", "verticalTitle"])
     if (result[key].length > 160) throw new Error(`${key} is too long`);
   result.featuredVideo = read(p,empVideoKey(p));
-  if (!result.featuredVideo && !result.sourceAudio && readEmpStart(p[String(p.outputVariant??'').endsWith('-10')?'emp10InMs':'emp15InMs'])!==0)
+  if (!result.featuredVideo && !result.sourceAudio && !read(p,'featuredVideoSocial10') && !read(p,'featuredVideoSocial15') && readEmpStart(p[String(p.outputVariant??'').endsWith('-10')?'emp10InMs':'emp15InMs'])!==0)
     throw new Error('EMP source start requires a video or source audio');
   return result as Copy;
 }
@@ -287,7 +287,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
   const vertical = variant.startsWith("social"),
     short = variant.endsWith("-10");
   const time = f / fps;
-  const timing = empTiming(readEmpStart(input[short ? 'emp10InMs' : 'emp15InMs']), short);
+  const timing = empTiming(copy.featuredVideo||copy.sourceAudio ? readEmpStart(input[short ? 'emp10InMs' : 'emp15InMs']) : 0, short);
   const audio = short ? copy.fullAudio10 : copy.fullAudio15;
   return (
     <AbsoluteFill
@@ -325,7 +325,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
             }}
           >
             {bookend ? (
-              <EmpBrand time={short ? 2 : Math.min(time, 2)} dark={copy.colorMode==='dark'} />
+              <EmpBrand time={short ? 2 : Math.min(time, 2)} dark={lightForeground(copy.backgroundColor)} />
             ) : (
               <div
                 style={{

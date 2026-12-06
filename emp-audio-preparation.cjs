@@ -41,7 +41,8 @@ async function normalizeTrack({ffmpeg,ffprobe,source,temp,name,start=0,duration,
 
 function empMusicSource(props) {
   const short=String(props.outputVariant??'').endsWith('-10');
-  return read(props.sourceAudio)||read(short ? props.featuredVideo10 : undefined)||read(props.featuredVideo);
+  const social=String(props.outputVariant??'').startsWith('social-');
+  return read(props.sourceAudio)||read(social?props[short?'featuredVideoSocial10':'featuredVideoSocial15']:undefined)||read(short ? props.featuredVideo10 : undefined)||read(props.featuredVideo);
 }
 
 async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {

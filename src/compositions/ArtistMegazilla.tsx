@@ -1,3 +1,4 @@
+import {setImageDecodeDiagnosticFrame} from '../imageDecodeDiagnostics';
 import {attachedProjection} from './copyMotion';
 import {megazillaProgress} from "./megazillaProgress";
 import {useCopyLayout} from "../copyLayout";
@@ -15,6 +16,7 @@ import {
   Composition,
   Img,
   OffthreadVideo,
+  getRemotionEnvironment,
   Sequence,
   staticFile,
   useCurrentFrame,
@@ -463,6 +465,8 @@ export const MegazillaInSitu: React.FC<ArtistLAProps> = (props) => {
   );
 };
 export const MegazillaSocial: React.FC<ArtistLAProps> = (props) => {
+  const diagnosticFrame=useCurrentFrame(),diagnosticFps=useVideoConfig().fps;
+  if(getRemotionEnvironment().isRendering)setImageDecodeDiagnosticFrame(diagnosticFrame,diagnosticFps);
   const index = Math.min(
     449,
     Math.round((useCurrentFrame() * 30) / useVideoConfig().fps),

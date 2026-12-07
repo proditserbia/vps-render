@@ -193,7 +193,7 @@ async function buildBundle() {
 // ---------------------------------------------------------------------------
 //
 // The /render endpoint accepts jobs immediately (202 Accepted) and enqueues
-// them.  The worker processes one job at a time.  On completion or failure
+// them.  The worker pool processes a configurable number of jobs concurrently.  On completion or failure
 // the worker POSTs the result to the Firebase renderCallback function.
 
 const {DurableRenderQueue} = require('./durable-render-queue.cjs');
@@ -212,7 +212,8 @@ if(fs.existsSync(lockPath)){
 fs.writeFileSync(lockPath,String(process.pid),{flag:'wx',mode:0o600});
 process.on('exit',()=>{try{if(fs.readFileSync(lockPath,'utf8')===String(process.pid))fs.unlinkSync(lockPath);}catch{}});
 const renderQueue = new DurableRenderQueue(QUEUE_DIR);
-let workerBusy = false;
+const {createWorkerPool,concurrency}=require('./render-worker-pool.cjs');
+const RENDER_MAX_CONCURRENT=concurrency(process.env.RENDER_MAX_CONCURRENT);
 let stopping = false;
 function outputFilename(job){return `${job.jobId}${job.attempt?`-a${job.attempt}`:''}.${job.outputFormat||'mp4'}`;}
 function enqueueRenderJob(job) {
@@ -220,36 +221,30 @@ function enqueueRenderJob(job) {
   void maybeRunWorker();
   return receipt;
 }
-async function maybeRunWorker() {
-  if(workerBusy||!bundleReady||stopping)return;
-  workerBusy=true;
-  try {
-    let record;
-    while(!stopping && (record=renderQueue.next())){
-      const job=record.job;
-      if(record.state==='callback' && record.result.success){
-        const file=path.join(OUTPUT_DIR,outputFilename(job));
-        // e.g. /tmp removed on reboot: regenerate, never publish a missing file.
-        if(!fs.existsSync(file)||fs.statSync(file).size!==record.result.size){renderQueue.redo(job);continue;}
-      }
-      let result=record.result;
-      if(record.state==='queued'){
-        renderQueue.start(job);
-        result=await executeRenderJob(job);
-        renderQueue.result(job,result); // Durable callback outbox before network I/O.
-      }
-      if(await postCallback(job.jobId,result))renderQueue.done(job);
-      else renderQueue.defer(job);
+const workerPool=createWorkerPool({queue:renderQueue,limit:RENDER_MAX_CONCURRENT,
+  ready:()=>bundleReady&&!stopping,
+  async processRecord(record){
+    const job=record.job;
+    if(record.state==='callback' && record.result.success){
+      const file=path.join(OUTPUT_DIR,outputFilename(job));
+      if(!fs.existsSync(file)||fs.statSync(file).size!==record.result.size){renderQueue.redo(job);return;}
     }
-  } catch(error){
-    // Fail closed: keep the journal and let PM2 restart/recover it.
-    console.error('[worker] FATAL durable worker error',error);
-    process.exit(1);
-  } finally {workerBusy=false;}
-}
+    let result=record.result;
+    if(record.state==='queued'){
+      renderQueue.start(job);
+      result=await executeRenderJob(job);
+      renderQueue.result(job,result);
+    }
+    if(await postCallback(job.jobId,result))renderQueue.done(job);
+    else renderQueue.defer(job);
+  },
+  onError(error){console.error('[worker] FATAL durable worker error',error);process.exit(1);}
+});
+function maybeRunWorker(){workerPool.pump();}
 setInterval(()=>{void maybeRunWorker();},5000).unref();
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
   stopping=true;
+  workerPool.stop();
   console.log(`[queue] ${signal}: pending jobs remain on disk for restart`);
   process.exit(0);
 });
@@ -350,7 +345,9 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
       },
 
       onBrowserLog: (browserLog) => {
-        log.info('Browser log:', browserLog);
+        if (browserLog.text?.startsWith('[image-decode] ')) {
+          log.info('Image decode diagnostic', JSON.stringify({timestamp:new Date().toISOString(),jobId,attempt:attempt??null,composition,detail:browserLog.text}));
+        } else log.info('Browser log:', browserLog);
       },
     };
 
@@ -510,7 +507,7 @@ app.get('/health', (req, res) => {
     bundlePath: bundleReady ? bundlePath : null,
     timestamp: new Date().toISOString(),
     startedAt,
-    queue: renderQueue.snapshot(),
+    queue: {...renderQueue.snapshot(),...workerPool.snapshot()},
     runtime: {
       pid: process.pid,
       cwd: process.cwd(),

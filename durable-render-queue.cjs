@@ -38,7 +38,7 @@ class DurableRenderQueue {
     });
     return {duplicate:false,state:'queued'};
   }
-  next(now=Date.now()){return Object.values(this.state.records).filter(r=>r.state==='queued'||r.state==='callback'&&(r.nextAt??0)<=now).sort((a,b)=>a.createdAt-b.createdAt)[0]??null;}
+  next(now=Date.now(),excluded=new Set()){return Object.values(this.state.records).filter(r=>!excluded.has(keyOf(r.job))&&(r.state==='queued'||r.state==='callback'&&(r.nextAt??0)<=now)).sort((a,b)=>a.createdAt-b.createdAt)[0]??null;}
   update(job,change){this.commit(s=>change(s.records[keyOf(job)]));}
   start(job){this.update(job,r=>{r.state='rendering';});}
   result(job,result){this.update(job,r=>{r.state='callback';r.result=result;r.nextAt=0;});}

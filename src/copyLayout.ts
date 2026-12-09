@@ -1,3 +1,5 @@
+import {hasCjk,wrapCjkParagraph} from "./cjkText";
+import {useCjkTypography,loadCjkFonts} from "./CjkTypography";
 import { useEffect, useState } from "react";
 import { cancelRender, continueRender, delayRender } from "remotion";
 import { loadDoohFonts } from "./doohAssets";
@@ -13,6 +15,7 @@ export function wrapCopy(
     .split("\n")
     .filter((line)=>line.trim())
     .flatMap((paragraph) => {
+      if(hasCjk(paragraph))return wrapCjkParagraph(paragraph,width,measure);
       const words = paragraph.trim().split(/\s+/);
       const lines: string[] = [];
       let line = "";
@@ -71,6 +74,7 @@ export function useCopyLayout(
   base: number,
   placement: 'dooh' | 'emp' = 'dooh',
 ) {
+  const {locale,family}=useCjkTypography();
   const [layout, setLayout] = useState({
     artist,
     title,
@@ -84,7 +88,7 @@ export function useCopyLayout(
   useEffect(() => {
     let active = true;
     const handle = delayRender("Fit combined copy");
-    loadDoohFonts(prefix)
+    Promise.all([loadDoohFonts(prefix),loadCjkFonts(locale)])
       .then(() => {
         if (!active) return;
         const ctx = document.createElement("canvas").getContext("2d");
@@ -97,7 +101,7 @@ export function useCopyLayout(
             maxHeight,
             base,
             (text, kind, size) => {
-              ctx.font = `${size}px ${prefix}${kind === "artist" ? "Extra" : "Bold"}`;
+              ctx.font = `${size}px ${family(`${prefix}${kind === "artist" ? "Extra" : "Bold"}, var(--cjk-${kind === "artist" ? "extra" : "bold"}, sans-serif)`)}`;
               return ctx.measureText(text).width;
             },
             placement,
@@ -112,6 +116,6 @@ export function useCopyLayout(
       continueRender(handle);
       continueRender(initial);
     };
-  }, [artist, title, prefix, width, maxHeight, base, placement, initial]);
+  }, [artist, title, prefix, width, maxHeight, base, placement, initial, locale]);
   return layout;
 }

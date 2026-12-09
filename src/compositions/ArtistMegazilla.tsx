@@ -1,3 +1,4 @@
+import {withCjk} from "../CjkTypography";
 import {setImageDecodeDiagnosticFrame} from '../imageDecodeDiagnostics';
 import {attachedProjection} from './copyMotion';
 import {megazillaProgress} from "./megazillaProgress";
@@ -234,7 +235,7 @@ const Tracked: React.FC<{
         <FittedDoohSvgText
           text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="Mega"
-          family="MegaRoboto"
+          family="MegaRoboto, var(--cjk-roboto, sans-serif)"
           baseSize={height * 0.28}
           maxWidth={width * 0.56}
           maxHeight={height * 0.28}
@@ -259,7 +260,7 @@ const Tracked: React.FC<{
         viewBox={`0 0 ${width} ${height}`}
         overflow="visible"
       >
-        <text fontFamily={e.kind === "title" ? "MegaBold" : "MegaExtra"}
+        <text fontFamily={e.kind === "title" ? "MegaBold, var(--cjk-bold, sans-serif)" : "MegaExtra, var(--cjk-extra, sans-serif)"}
           fontSize={copy.size} fill={fill} xmlSpace="preserve">
           {text.split('\n').map((line, i) => <tspan key={i} x={0} y={(i+1)*copy.size}>{line}</tspan>)}
         </text>
@@ -557,7 +558,7 @@ export const MegazillaCompositions = () => (
   <>
     <Composition
       id="us-dooh-mega-test-v1"
-      component={AppScene}
+      component={withCjk(AppScene)}
       {...megazillaOutputs.flat}
       defaultProps={appDefaults}
       calculateMetadata={({ props }) => {
@@ -570,7 +571,7 @@ export const MegazillaCompositions = () => (
     />
     <Composition
       id="artist-megazilla-master-v1"
-      component={MegazillaMaster}
+      component={withCjk(MegazillaMaster)}
       width={12552}
       height={2864}
       fps={60}
@@ -579,7 +580,7 @@ export const MegazillaCompositions = () => (
     />
     <Composition
       id="artist-megazilla-flat-v1"
-      component={MegazillaFlat}
+      component={withCjk(MegazillaFlat)}
       width={6276}
       height={1432}
       fps={30}
@@ -588,7 +589,7 @@ export const MegazillaCompositions = () => (
     />
     <Composition
       id="artist-megazilla-insitu-v1"
-      component={MegazillaInSitu}
+      component={withCjk(MegazillaInSitu)}
       width={1920}
       height={1080}
       fps={30}
@@ -597,7 +598,7 @@ export const MegazillaCompositions = () => (
     />
     <Composition
       id="artist-megazilla-social-v1"
-      component={MegazillaSocial}
+      component={withCjk(MegazillaSocial)}
       width={1080}
       height={1920}
       fps={30}
@@ -608,7 +609,7 @@ export const MegazillaCompositions = () => (
       <Composition
         key={p.id}
         id={`artist-megazilla-${p.id}-v1`}
-        component={Panel}
+        component={withCjk(Panel)}
         width={p.width}
         height={p.height}
         fps={60}

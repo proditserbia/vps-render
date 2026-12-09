@@ -1,3 +1,4 @@
+import {withCjk} from "../CjkTypography";
 import type {Crop,Cover} from "../MediaFrame";
 import type {ThemeProps} from '../templateTheme';
 import { doohStaticAsset } from "../doohAssets";
@@ -64,7 +65,7 @@ export const ArtistLACompositions = () => (
   <>
     <Composition
       id="artist-sunset-la-v1"
-      component={ArtistSunsetLA}
+      component={withCjk(ArtistSunsetLA)}
       width={2304}
       height={936}
       fps={60}
@@ -73,7 +74,7 @@ export const ArtistLACompositions = () => (
     />
     <Composition
       id="artist-sunset-la-insitu-v1"
-      component={ArtistSunsetLAInSitu}
+      component={withCjk(ArtistSunsetLAInSitu)}
       width={1920}
       height={1080}
       fps={30}

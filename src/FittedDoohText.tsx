@@ -1,3 +1,4 @@
+import {useCjkTypography,loadCjkFonts} from "./CjkTypography";
 import React from "react";
 import { cancelRender, continueRender, delayRender } from "remotion";
 import { loadDoohFonts } from "./doohAssets";
@@ -18,17 +19,19 @@ function useFittedSize({
   maxWidth,
   maxHeight,
 }: Fit) {
+  const typography=useCjkTypography();
+  const measuredFamily=typography.family(family);
   const [size, setSize] = React.useState(baseSize);
   const [initial] = React.useState(() => delayRender("Fit template text"));
   React.useEffect(() => {
     let active = true;
     const handle = delayRender("Measure template text");
-    loadDoohFonts(prefix)
+    Promise.all([loadDoohFonts(prefix),loadCjkFonts(typography.locale)])
       .then(() => {
         if (!active) return;
         const context = document.createElement("canvas").getContext("2d");
         if (!context) throw new Error("Text measurement unavailable");
-        context.font = `${baseSize}px ${family}`;
+        context.font = `${baseSize}px ${measuredFamily}`;
         const lines = text.split("\n");
         const width = Math.max(
           1,
@@ -52,7 +55,7 @@ function useFittedSize({
       continueRender(handle);
       continueRender(initial);
     };
-  }, [text, prefix, family, baseSize, maxWidth, maxHeight, initial]);
+  }, [text, prefix, family, baseSize, maxWidth, maxHeight, initial, measuredFamily, typography.locale]);
   return size;
 }
 

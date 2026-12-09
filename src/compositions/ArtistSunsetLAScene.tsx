@@ -215,7 +215,7 @@ const Copy: React.FC<{
         <FittedDoohText
           text={layout.artist}
           prefix="LA"
-          family="LAExtra"
+          family="LAExtra, var(--cjk-extra, sans-serif)"
           baseSize={layout.size}
           maxWidth={850}
           maxHeight={fitted.artistHeight}
@@ -231,7 +231,7 @@ const Copy: React.FC<{
         <FittedDoohText
           text={layout.title}
           prefix="LA"
-          family="LABold"
+          family="LABold, var(--cjk-bold, sans-serif)"
           baseSize={layout.size}
           maxWidth={850}
           maxHeight={fitted.titleHeight}
@@ -239,7 +239,7 @@ const Copy: React.FC<{
             ...style,
             lineHeight:.9,
             top: top + (layout.artistHeight + 12) * scale,
-            fontFamily: "LABold",
+            fontFamily: "LABold, var(--cjk-bold, sans-serif)",
             fontSize: 160,
             color: video ? "white" : (props.songTitleColor ?? "#142467"),
             opacity: interpolate(
@@ -255,7 +255,7 @@ const Copy: React.FC<{
         <FittedDoohText
           text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="LA"
-          family="LARoboto"
+          family="LARoboto, var(--cjk-roboto, sans-serif)"
           baseSize={40}
           maxWidth={fitted.leftShift?450:780}
           maxHeight={40}
@@ -264,7 +264,7 @@ const Copy: React.FC<{
             left: fitted.leftShift && video ? 1000 : left,
             top: fitted.leftShift ? (video?40:800) : top + (layout.artistHeight + layout.titleHeight + 54) * scale,
             display: "inline-block",
-            fontFamily: "LARoboto",
+            fontFamily: "LARoboto, var(--cjk-roboto, sans-serif)",
             fontSize: 46,
             border: "5px solid currentColor",
             padding: "14px 24px",

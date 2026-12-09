@@ -1,3 +1,4 @@
+import {withCjk} from "../CjkTypography";
 import {empVideoKey} from './empVideoSource';
 import {useCopyLayout} from "../copyLayout";
 import {readTheme,templateTheme,lightForeground} from '../templateTheme';
@@ -149,7 +150,7 @@ const Fit: React.FC<{
   <FittedDoohText
     text={text}
     prefix="Mega"
-    family={bold ? "MegaExtra" : "MegaBold"}
+    family={bold ? "MegaExtra, var(--cjk-extra, sans-serif)" : "MegaBold, var(--cjk-bold, sans-serif)"}
     baseSize={size}
     maxWidth={width}
     maxHeight={height}
@@ -223,7 +224,7 @@ const CopyBlock: React.FC<{
         <FittedDoohText
           text={copy.pillCopy.replace(/\s+/g,' ')}
           prefix="Mega"
-          family="MegaRoboto"
+          family="MegaRoboto, var(--cjk-roboto, sans-serif)"
           baseSize={vertical ? 26 : 28}
           maxWidth={Math.min(copyWidth-30,vertical ? 730 : 1000)}
           maxHeight={36}
@@ -406,7 +407,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
 export const EmpCompositions = () => (
   <Composition
     id="emp-v1"
-    component={ArtistEMP}
+    component={withCjk(ArtistEMP)}
     defaultProps={empDefaults}
     width={1920}
     height={1080}

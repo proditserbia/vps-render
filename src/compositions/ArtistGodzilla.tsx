@@ -1,3 +1,4 @@
+import {useCjkTypography,loadCjkFonts,withCjk} from "../CjkTypography";
 import {MediaImage} from "../MediaFrame";
 import {useCopyLayout} from "../copyLayout";
 import {templateTheme} from '../templateTheme';
@@ -36,13 +37,14 @@ const FittedCopy: React.FC<{
   style: React.CSSProperties;
 }> = ({ text, maxWidth, style }) => {
   const baseSize = Number(style.fontSize);
-  const family = String(style.fontFamily);
+  const typography=useCjkTypography();
+  const family = typography.family(String(style.fontFamily));
   const [size, setSize] = React.useState(baseSize);
   const [handle] = React.useState(() => delayRender("Fitting Godzilla copy"));
   React.useEffect(() => {
     let active = true;
     const pending = delayRender("Measuring Godzilla copy");
-    loadDoohFonts("Godz")
+    Promise.all([loadDoohFonts("Godz"),loadCjkFonts(typography.locale)])
       .then(() => {
         if (!active) return;
         const context = document.createElement("canvas").getContext("2d");
@@ -64,7 +66,7 @@ const FittedCopy: React.FC<{
       continueRender(pending);
       continueRender(handle);
     };
-  }, [text, maxWidth, baseSize, family, handle]);
+  }, [text, maxWidth, baseSize, family, handle, typography.locale]);
   return (
     <div style={{ ...style, whiteSpace: "pre", fontSize: size }}>{text}</div>
   );
@@ -398,7 +400,7 @@ const MovingCopy: React.FC<{
                 whiteSpace: "pre-line",
                 lineHeight: 1,
                 fontFamily:
-                  i === 0 ? "GodzExtra" : i === 1 ? "GodzBold" : "GodzRoboto",
+                  i === 0 ? "GodzExtra, var(--cjk-extra, sans-serif)" : i === 1 ? "GodzBold, var(--cjk-bold, sans-serif)" : "GodzRoboto, var(--cjk-roboto, sans-serif)",
                 fontSize:
                   (i < 2 ? layout.size : (docked&&video?64:32) * factor) *
                   fit,
@@ -1215,7 +1217,7 @@ export const GodzillaCompositions = () => (
   <>
     <Composition
       id="artist-godzilla-flat-v10"
-      component={GodzillaFlat}
+      component={withCjk(GodzillaFlat)}
       width={6276}
       height={834}
       fps={60}
@@ -1224,7 +1226,7 @@ export const GodzillaCompositions = () => (
     />
     <Composition
       id="artist-godzilla-master-v10"
-      component={GodzillaMaster}
+      component={withCjk(GodzillaMaster)}
       width={12552}
       height={1666}
       fps={60}
@@ -1235,7 +1237,7 @@ export const GodzillaCompositions = () => (
       <Composition
         key={p.id}
         id={`artist-godzilla-${p.id}-v10`}
-        component={Panel}
+        component={withCjk(Panel)}
         width={p.width}
         height={1666}
         fps={60}
@@ -1245,7 +1247,7 @@ export const GodzillaCompositions = () => (
     ))}
     <Composition
       id="artist-godzilla-insitu-v10"
-      component={GodzillaInSitu}
+      component={withCjk(GodzillaInSitu)}
       width={1920}
       height={1080}
       fps={60}

@@ -95,7 +95,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           left: 1398-shift,
           top: 20,
           width: 860,
-          fontFamily: "LAExtra",
+          fontFamily: "LAExtra, var(--cjk-extra, sans-serif)",
           fontSize: sizes.artist,
           lineHeight: .92,
           transform: 'scaleX(1.1)', transformOrigin:'top left',
@@ -110,7 +110,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           left: 1398-shift,
           top: songTop,
           width: 860,
-          fontFamily: "LABold",
+          fontFamily: "LABold, var(--cjk-bold, sans-serif)",
           fontSize: sizes.song,
           lineHeight: .92,
           transform: 'scaleX(1.1)', transformOrigin:'top left',
@@ -129,13 +129,13 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           border: "5px solid currentColor",
           borderRadius: 18,
           padding: "9px 24px",
-          fontFamily: "LARoboto",
+          fontFamily: "LARoboto, var(--cjk-roboto, sans-serif)",
           fontSize: sizes.pill,
           lineHeight: 1.2,
           whiteSpace: "pre",
         }}
       >
-        <FittedDoohText text={props.pillCopy.replace(/\s+/g,' ')} prefix="LA" family="LARoboto" baseSize={50} maxWidth={fitted.leftShift?450:780} maxHeight={60} style={{padding:'5px 0'}} />
+        <FittedDoohText text={props.pillCopy.replace(/\s+/g,' ')} prefix="LA" family="LARoboto, var(--cjk-roboto, sans-serif)" baseSize={50} maxWidth={fitted.leftShift?450:780} maxHeight={60} style={{padding:'5px 0'}} />
       </div>
       <Img
         src={doohStaticAsset(`assets/la-sunset/logo-${theme.dark?'white':'black'}.png`)}

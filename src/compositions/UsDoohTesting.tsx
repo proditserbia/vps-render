@@ -1,3 +1,4 @@
+import {withCjk} from "../CjkTypography";
 import {readCrop, type Cover} from "../MediaFrame";
 import {readTheme} from '../templateTheme';
 import { StreetSocial } from "./StreetSocial";
@@ -152,7 +153,7 @@ export const UsDoohTestingCompositions = () => (
       <Composition
         key={family}
         id={`us-dooh-${family}-test-v1`}
-        component={family === "la" ? LA : NY}
+        component={withCjk(family === "la" ? LA : NY)}
         {...outputs[family].flat}
         defaultProps={defaults}
         calculateMetadata={({ props }) => {

@@ -38,6 +38,7 @@ export function measureCopy(
   base: number,
   measure: (s: string, kind: "artist" | "title", size: number) => number,
   placement: 'dooh' | 'emp' = 'dooh',
+  lineHeight = 1,
 ) {
   const explicit=(s:string)=>s.split(/\r?\n/).filter(l=>l.trim()).length;
   if(!artist.trim()||!title.trim())throw new Error('Artist name and release title are required');
@@ -50,15 +51,15 @@ export function measureCopy(
     // Choose a readable plan within the height budget before freezing breaks.
     const schedule=placement==='dooh' ? (lineCount===6?.75:1-(lineCount-2)*5/170) : 1;
     const widest=Math.max(...a.map(s=>measure(s,'artist',size)),...t.map(s=>measure(s,'title',size)),1);
-    const fittedSize=Math.min(size,base*schedule,maxHeight/lineCount,size*width/widest);
+    const fittedSize=Math.min(size,base*schedule,maxHeight/(lineCount*lineHeight),size*width/widest);
     if(fittedSize+0.001<Math.min(size,base*schedule))continue;
     if(fittedSize>=12)
       return {
         artist: a.join("\n"),
         title: t.join("\n"),
         size:fittedSize,
-        artistHeight: a.length * fittedSize,
-        titleHeight: t.length * fittedSize,
+        artistHeight: a.length * fittedSize * lineHeight,
+        titleHeight: t.length * fittedSize * lineHeight,
         lineCount,
         leftShift:placement==='dooh' && lineCount===6,
       };
@@ -73,6 +74,7 @@ export function useCopyLayout(
   maxHeight: number,
   base: number,
   placement: 'dooh' | 'emp' = 'dooh',
+  lineHeight = 1,
 ) {
   const {locale,family}=useCjkTypography();
   const [layout, setLayout] = useState({
@@ -105,6 +107,7 @@ export function useCopyLayout(
               return ctx.measureText(text).width;
             },
             placement,
+            lineHeight,
           ),
         );
         continueRender(handle);
@@ -116,6 +119,6 @@ export function useCopyLayout(
       continueRender(handle);
       continueRender(initial);
     };
-  }, [artist, title, prefix, width, maxHeight, base, placement, initial, locale]);
+  }, [artist, title, prefix, width, maxHeight, base, placement, initial, locale, lineHeight]);
   return layout;
 }

@@ -39,12 +39,28 @@ export function wrapCjkParagraph(text:string,width:number,measure:(s:string)=>nu
     }
     if(line)lines.push(line);return lines;
   }
-  const lines:string[]=[];let line='';
-  for(const unit of cjkUnits(text.trim())){
-    const candidate=line+unit;
-    if(line.trim() && measure(candidate.trimEnd())>width){lines.push(line.trim());line=unit.trimStart();}
-    else line=candidate;
+  const units=cjkUnits(text.trim());
+  const wrapAt=(limit:number)=>{
+    const lines:string[]=[];let line='';
+    for(const unit of units){
+      const candidate=line+unit;
+      if(line.trim() && measure(candidate.trimEnd())>limit){lines.push(line.trim());line=unit.trimStart();}
+      else line=candidate;
+    }
+    if(line.trim())lines.push(line.trim());return lines;
+  };
+  let lines=wrapAt(width);
+  // Avoid a nearly empty final JP/CN line, without adding lines or changing
+  // explicit paragraph boundaries. Punctuation clusters remain indivisible.
+  if(lines.length>1 && measure(lines[lines.length-1])<measure(lines[0])*.45){
+    const score=(values:string[])=>{const widths=values.map(measure);return Math.max(...widths)-Math.min(...widths);};
+    let best=score(lines);const count=lines.length;
+    for(let factor=.95;factor>=.55;factor-=.05){
+      const candidate=wrapAt(width*factor);
+      if(candidate.length!==count)continue;
+      const difference=score(candidate);
+      if(difference<best){lines=candidate;best=difference;}
+    }
   }
-  if(line.trim())lines.push(line.trim());
   return lines;
 }

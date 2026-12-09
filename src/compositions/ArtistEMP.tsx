@@ -1,3 +1,4 @@
+import {hasCjk} from "../cjkText";
 import {withCjk} from "../CjkTypography";
 import {empVideoKey} from './empVideoSource';
 import {useCopyLayout} from "../copyLayout";
@@ -70,8 +71,9 @@ export function resolveEmp(p: EmpInput): Copy {
   }
   for (const key of ["artistName", "songTitle", "pillCopy"])
     if (result[key].length > 160) throw new Error(`${key} is too long`);
-  // Ignore legacy role overrides on retries; current renders follow the fixed design.
-  Object.assign(result,empPalette(read(p,'songTitleColor','#ff8732')));
+  // Other role colors remain template-controlled; banner contrast can be supplied.
+  Object.assign(result,empPalette(read(p,'songTitleColor','#ff8732'),
+    p.bannerTextColor === undefined ? undefined : read(p,'bannerTextColor')));
   const theme=templateTheme(readTheme(p));
   Object.assign(result,{colorMode:theme.mode,textColor:theme.foreground,backgroundColor:theme.background});
   for (const key of [
@@ -173,7 +175,10 @@ const CopyBlock: React.FC<{
   const copyWidth=safeArea ? safeArea.width*(vertical?1080:1920) : vertical?820:1150;
   const copyHeight=safeArea ? safeArea.height*(vertical?1920:1080)-110 : vertical?430:330;
   if(copyWidth<120||copyHeight<24)throw new Error('The copy safe area is too small for artist, title and pill');
-  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight,vertical?118:128,'emp');
+  const cjk=hasCjk(artist+title);
+  const lineHeight=cjk?1.12:1;
+  const artistGap=cjk?16:(vertical?0:-12);
+  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight-(cjk?artistGap:0),vertical?118:128,'emp',lineHeight);
   const color = video ? copy.videoTextColor : copy.textColor;
   return (
     <div
@@ -194,7 +199,7 @@ const CopyBlock: React.FC<{
           size={layout.size}
           width={safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150}
           height={layout.artistHeight}
-          style={{ marginBottom: vertical ? 0 : -12 }}
+          style={{ marginBottom: artistGap, lineHeight }}
         />
       </div>
       <div
@@ -208,6 +213,7 @@ const CopyBlock: React.FC<{
           style={{
             color: video ? color : copy.songTitleColor,
             marginTop: 0,
+            lineHeight,
           }}
         />
       </div>

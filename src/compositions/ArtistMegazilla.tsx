@@ -3,6 +3,7 @@ import {setImageDecodeDiagnosticFrame} from '../imageDecodeDiagnostics';
 import {attachedProjection} from './copyMotion';
 import {megazillaProgress} from "./megazillaProgress";
 import {useCopyLayout} from "../copyLayout";
+import {nyCopySpacing} from './nyCopySpacing';
 import {templateTheme} from '../templateTheme';
 import {MediaImage} from "../MediaFrame";
 import {framedMediaProjection} from '../mediaProjection';
@@ -116,7 +117,7 @@ const Tracked: React.FC<{
   element: Element;
   frame: number;
   props: ArtistLAProps;
-  copy: ReturnType<typeof useCopyLayout>;
+  copy: ReturnType<typeof useCopyLayout> & {lineHeight:number};
 }> = ({ element: e, frame, props, copy }) => {
   const { fps } = useVideoConfig();
   const { opacity, h, frontFacing } = pose(e, frame);
@@ -124,8 +125,8 @@ const Tracked: React.FC<{
   // Keep each AE entry track, but flow title/pill after the measured copy.
   // Text and pill planes use different local scales in the reference.
   let copyOffset = e.kind === 'artist' || e.kind === 'title' ? -40 : 0;
-  if (e.kind === 'title') copyOffset += copy.artistHeight - 105 + copy.size*.38;
-  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245 + copy.size*.5) * (2.853 / 1.742);
+  if (e.kind === 'title') copyOffset += copy.artistHeight - 105 + copy.size*(copy.lineHeight===1?.38:.12);
+  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245 + copy.size*(copy.lineHeight===1?.5:.24)) * (2.853 / 1.742);
   if(copy.leftShift && e.kind==='pill') copyOffset=0;
   h[2] += h[1] * copyOffset; h[5] += h[4] * copyOffset; h[8] += h[7] * copyOffset;
   if(copy.leftShift && e.id.startsWith('opening') && (e.kind==='artist'||e.kind==='title')) {
@@ -178,7 +179,7 @@ const Tracked: React.FC<{
   let child: React.ReactNode;
   if (e.kind === "image")
     child = (
-      <MediaImage
+      <MediaImage showBottomScrim={props.showBottomScrim}
         crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
       />
@@ -186,7 +187,7 @@ const Tracked: React.FC<{
   else if (e.kind === "video")
     child = (
       <Sequence from={Math.round((247 / 60) * fps)} layout="none">
-        <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((247/60)*fps)}
+        <DoohVideo showBottomScrim={props.showBottomScrim} crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((247/60)*fps)}
           videoStartMs={props.videoStartMs}
           src={props.featuredVideo ? asset(props.featuredVideo) : ""}
           muted
@@ -262,7 +263,7 @@ const Tracked: React.FC<{
       >
         <text fontFamily={e.kind === "title" ? "MegaBold, var(--cjk-bold, sans-serif)" : "MegaExtra, var(--cjk-extra, sans-serif)"}
           fontSize={copy.size} fill={fill} xmlSpace="preserve">
-          {text.split('\n').map((line, i) => <tspan key={i} x={0} y={(i+1)*copy.size}>{line}</tspan>)}
+          {text.split('\n').map((line, i) => <tspan key={i} x={0} y={copy.size+i*copy.size*copy.lineHeight}>{line}</tspan>)}
         </text>
       </svg>
     );
@@ -303,8 +304,8 @@ export const MegazillaCenter: React.FC<
 > = ({ masked = true, ...props }) => {
   const f = (useCurrentFrame() * 60) / useVideoConfig().fps;
   const theme=templateTheme(props);
-  const copy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 350, 105);
-  const openingCopy = useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 380, 115);
+  const copy = nyCopySpacing(useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 350, 105));
+  const openingCopy = nyCopySpacing(useCopyLayout(props.artistName, props.songTitle, "Mega", 840, 380, 115));
   const draw = (ids: string[]) =>
     elements
       .filter((e) => ids.includes(e.id))

@@ -1,4 +1,4 @@
-/** Banner text may be selected by the client; omission keeps legacy contrast. */
+/** Banner text may be selected by the client; omission uses the R3 luminance threshold. */
 export function empPalette(songTitleColor='#ff8732', bannerTextColor?:string) {
   if (!/^#[0-9a-f]{6}$/i.test(songTitleColor)) throw new Error('Invalid songTitleColor');
   if (bannerTextColor !== undefined && !/^#[0-9a-f]{6}$/i.test(bannerTextColor)) throw new Error('Invalid bannerTextColor');
@@ -11,7 +11,7 @@ export function empPalette(songTitleColor='#ff8732', bannerTextColor?:string) {
     videoTextColor:'#FFFFFF',
     backgroundColor:'#FFFFFF',
     bannerColor:songTitleColor,
-    // Retain the reference's white-on-orange treatment; light backgrounds need dark text.
-    bannerTextColor:bannerTextColor ?? (luminance>0.6 ? '#212121' : '#FFFFFF'),
+    // R3 approved threshold; explicit client text colour always wins.
+    bannerTextColor:bannerTextColor ?? (luminance>0.179 ? '#212121' : '#FFFFFF'),
   };
 }

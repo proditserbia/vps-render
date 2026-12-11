@@ -1,5 +1,5 @@
 export type ColorMode = 'light' | 'dark';
-export type ThemeProps = {colorMode?: ColorMode; backgroundColor?: string};
+export type ThemeProps = {colorMode?: ColorMode; backgroundColor?: string; showBottomScrim?: boolean};
 export function templateTheme({colorMode='light',backgroundColor}:ThemeProps = {}) {
   if(colorMode!=='light' && colorMode!=='dark')throw new Error('colorMode must be light or dark');
   if(backgroundColor!==undefined && !/^#[0-9a-f]{6}$/i.test(backgroundColor))throw new Error('Invalid backgroundColor');
@@ -14,7 +14,10 @@ export function readTheme(input:Record<string,unknown>):ThemeProps {
     throw new Error(`Invalid ${key}`);
   };
   const colorMode=(read('colorMode')??'light') as ColorMode,backgroundColor=read('backgroundColor');
-  templateTheme({colorMode,backgroundColor});return {colorMode,backgroundColor};
+  const v=input.showBottomScrim;
+  const showBottomScrim=v===undefined?false:typeof v==='boolean'?v:(v && typeof v==='object' && (v as any).type==='boolean'?(v as any).value:undefined);
+  if(typeof showBottomScrim!=='boolean')throw new Error('Invalid showBottomScrim');
+  templateTheme({colorMode,backgroundColor});return {colorMode,backgroundColor,showBottomScrim};
 }
 
 /** WCAG relative luminance contrast choice, independent of media-copy mode. */

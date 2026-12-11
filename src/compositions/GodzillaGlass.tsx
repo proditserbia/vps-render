@@ -1,4 +1,3 @@
-import React from "react";
 import calibration from "./godzilla-glass-calibration.json";
 const canopy = "M732 319 C748 262 820 232 1009 231 Z";
 const [blue, green, red] = calibration.bgr_coefficients;

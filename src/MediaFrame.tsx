@@ -6,7 +6,12 @@ import {
   staticFile,
   useCurrentFrame,
   useVideoConfig,
+  delayRender,
+  continueRender,
+  cancelRender,
+  getRemotionEnvironment,
 } from "remotion";
+export const BottomScrim=()=> <div data-bottom-scrim style={{position:'absolute',inset:0,pointerEvents:'none',background:'linear-gradient(to top,rgba(0,0,0,.65),transparent 55%)'}}/>;
 export type Crop = { x?: number; y?: number; zoom?: number };
 export type Cover = { uri: string; startMs: number; crop?: Crop };
 export type SafeArea = { x: number; y: number; width: number; height: number };
@@ -32,6 +37,50 @@ export function readSafeArea(value: unknown): SafeArea | undefined {
 }
 export const mediaUri = (s: string) =>
   /^(https?:|data:|blob:)/.test(s) ? s : staticFile(s);
+
+// Several physical panels can mount the same large cover in one frame. Decode
+// that resource once before mounting their Img elements, instead of competing
+// decode requests. Retain only in-flight promises, not decoded bitmap objects.
+const pendingCoverDecodes = new Map<string, Promise<void>>();
+function decodeCover(src: string): Promise<void> {
+  const pending = pendingCoverDecodes.get(src);
+  if (pending) return pending;
+  const request = (async () => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+  })();
+  pendingCoverDecodes.set(src, request);
+  void request.then(
+    () => pendingCoverDecodes.delete(src),
+    () => pendingCoverDecodes.delete(src),
+  );
+  return request;
+}
+function RenderingCoverImage(props: {src: string; style: React.CSSProperties}) {
+  const [ready, setReady] = React.useState(false);
+  const [handle] = React.useState(() => delayRender('Decoding shared cover image'));
+  const released = React.useRef(false);
+  const release = React.useCallback(() => {
+    if (!released.current) { released.current = true; continueRender(handle); }
+  }, [handle]);
+  React.useEffect(() => {
+    let active = true;
+    decodeCover(props.src).then(
+      () => { if (active) setReady(true); },
+      (error) => { if (active) cancelRender(error); },
+    );
+    return () => { active = false; release(); };
+  }, [props.src, release]);
+  // Child Img layout effects acquire their own render handles first.
+  React.useLayoutEffect(() => { if (ready) release(); }, [ready, release]);
+  return ready ? <Img {...props} /> : null;
+}
+function CoverImage(props: {src: string; style: React.CSSProperties}) {
+  return getRemotionEnvironment().isRendering
+    ? <RenderingCoverImage key={props.src} {...props} />
+    : <Img {...props} />;
+}
 export function readCrop(value: unknown): Crop {
   if (value === undefined) return { x: 0.5, y: 1 / 3, zoom: 1 };
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -54,12 +103,14 @@ export function MediaImage({
   crop,
   covers,
   clockOffsetFrames = 0,
+  showBottomScrim = false,
 }: {
   src: string;
   style?: React.CSSProperties;
   crop?: Crop;
   covers?: Cover[];
   clockOffsetFrames?: number;
+  showBottomScrim?: boolean;
 }) {
   const time = mediaClockMs(useCurrentFrame(), useVideoConfig().fps, clockOffsetFrames);
   const index=covers?.reduce((last,c,i)=>c.startMs<=time?i:last,-1) ?? -1;
@@ -69,12 +120,14 @@ export function MediaImage({
   const duration=current&&previous?Math.min(500,(current.startMs-previous.startMs)/2,next?(next.startMs-current.startMs)/2:500):0;
   const progress=duration?Math.max(0,Math.min(1,(time-current!.startMs)/duration)):1;
   const blend=progress*progress*(3-2*progress);
-  const layer=(uri:string,c:Crop|undefined,opacity:number)=><MediaFrame style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity}} crop={c}>
-    <Img src={mediaUri(uri)} style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${(c?.x??.5)*100}% ${(c?.y??1/3)*100}%`}}/>
+  // A cover change must not reuse an Img whose previous decode is still pending.
+  const layer=(uri:string,c:Crop|undefined,opacity:number,coverIndex:number)=><MediaFrame key={`${coverIndex}:${uri}`} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity}} crop={c}>
+    <CoverImage src={mediaUri(uri)} style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${(c?.x??.5)*100}% ${(c?.y??1/3)*100}%`}}/>
   </MediaFrame>;
   return <div style={{...style,position:style?.position??'relative',overflow:'hidden'}}>
-    {previous && blend<1 && layer(previous.uri,previous.crop??crop,1)}
-    {layer(current?.uri??src,current?.crop??crop,blend)}
+    {previous && blend<1 && layer(previous.uri,previous.crop??crop,1,index-1)}
+    {layer(current?.uri??src,current?.crop??crop,blend,index)}
+    {showBottomScrim && <BottomScrim/>}
   </div>;
 
 }
@@ -82,14 +135,16 @@ export function MediaFrame({
   style,
   crop,
   children,
+  showBottomScrim = false,
 }: {
   style?: React.CSSProperties;
   crop?: Crop;
   children: React.ReactNode;
+  showBottomScrim?: boolean;
 }) {
   const c = readCrop(crop);
   return (
-    <div style={{ ...style, overflow: "hidden" }}>
+    <div style={{ ...style, position:style?.position??'relative', overflow: "hidden" }}>
       <div
         style={{
           width: "100%",
@@ -100,17 +155,19 @@ export function MediaFrame({
       >
         {children}
       </div>
+      {showBottomScrim && <BottomScrim/>}
     </div>
   );
 }
 export function MediaVideo({
   crop,
   style,
+  showBottomScrim = false,
   ...props
-}: React.ComponentProps<typeof OffthreadVideo> & { crop?: Crop }) {
+}: React.ComponentProps<typeof OffthreadVideo> & { crop?: Crop; showBottomScrim?: boolean }) {
   const c = readCrop(crop);
   return (
-    <MediaFrame style={style} crop={c}>
+    <MediaFrame style={style} crop={c} showBottomScrim={showBottomScrim}>
       <OffthreadVideo
         {...props}
         style={{

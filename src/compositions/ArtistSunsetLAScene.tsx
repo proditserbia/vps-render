@@ -10,7 +10,6 @@ import React from "react";
 import {
   AbsoluteFill,
   Img,
-  OffthreadVideo,
   Sequence,
   Freeze,
   staticFile,
@@ -190,7 +189,7 @@ const Copy: React.FC<{
   const layout = {...fitted, artistHeight:fitted.artistHeight * .9, titleHeight:fitted.titleHeight * .9};
   const left = video ? 85 : 1407-(fitted.leftShift?230:0);
   const top = video ? 40 : 23;
-  const scale = video ? 0.9 : 1;
+  const scale = video ? (fitted.leftShift ? 0.78 : 0.9) : 1;
   const artistTrack = video ? videoArtistEntry : measured.artist;
   const titleTrack = video ? measured.videoTitle : frame>=194 ? measured.artist : measured.title;
   // Exit the photo copy as one surface: independent tracks cross multiline text.
@@ -261,8 +260,8 @@ const Copy: React.FC<{
           maxHeight={40}
           style={{
             ...style,
-            left: fitted.leftShift && video ? 1000 : left,
-            top: fitted.leftShift ? (video?40:800) : top + (layout.artistHeight + layout.titleHeight + 54) * scale,
+            left,
+            top: fitted.leftShift && !video ? 800 : top + (layout.artistHeight + layout.titleHeight + 54) * scale,
             display: "inline-block",
             fontFamily: "LARoboto, var(--cjk-roboto, sans-serif)",
             fontSize: 46,
@@ -334,7 +333,7 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
               transform: matrix(sample(photoMotion, frame)),
             }}
           >
-            <MediaImage
+            <MediaImage showBottomScrim={props.showBottomScrim}
               crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
               style={{
                 position: "absolute",
@@ -367,7 +366,7 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
       <Sequence from={Math.round((249 / 60) * fps)}>
         <div style={{ ...plane, clipPath: videoClip, background: "#111" }}>
           <Freeze active={Boolean(props.featuredVideo)} frame={Math.max(0, Math.floor((frame-267)*fps/60))}>
-          <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((249/60)*fps)}
+          <DoohVideo showBottomScrim={props.showBottomScrim} crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((249/60)*fps)}
             videoStartMs={props.videoStartMs}
             src={props.featuredVideo ? asset(props.featuredVideo) : ""}
             muted

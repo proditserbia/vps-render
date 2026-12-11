@@ -2,10 +2,10 @@ import {MediaVideo,MediaImage,type Crop,type Cover} from "./MediaFrame";
 import React, {useEffect,useState} from 'react';
 import {OffthreadVideo,cancelRender,delayRender,continueRender,useVideoConfig} from 'remotion';
 
-type Props = Omit<React.ComponentProps<typeof OffthreadVideo>, 'trimBefore' | 'startFrom'> & {videoStartMs?:number;crop?:Crop;fallbackImage?:string;covers?:Cover[];clockOffsetFrames?:number};
+type Props = Omit<React.ComponentProps<typeof OffthreadVideo>, 'trimBefore' | 'startFrom'> & {showBottomScrim?:boolean;videoStartMs?:number;crop?:Crop;fallbackImage?:string;covers?:Cover[];clockOffsetFrames?:number};
 /** Offset is relative to the first visible footage frame, not the animation clock.
  * Street footage and ambient audio are deliberately outside this component. */
-export const DoohVideo:React.FC<Props> = ({videoStartMs=0,crop,fallbackImage,covers,clockOffsetFrames,...props}) => {
+export const DoohVideo:React.FC<Props> = ({videoStartMs=0,showBottomScrim,crop,fallbackImage,covers,clockOffsetFrames,...props}) => {
   const {fps}=useVideoConfig();
   const [ready,setReady]=useState(videoStartMs===0);
   const [initial]=useState(()=>delayRender('Validate DOOH source offset'));
@@ -29,7 +29,7 @@ export const DoohVideo:React.FC<Props> = ({videoStartMs=0,crop,fallbackImage,cov
     video.preload='metadata';video.src=props.src;
     return ()=>{active=false;clearTimeout(timer);video.onloadedmetadata=null;video.onerror=null;video.removeAttribute('src');video.load();continueRender(handle);continueRender(initial);};
   },[videoStartMs,props.src,initial]);
-  if(!props.src)return <MediaImage src={fallbackImage!} style={props.style} crop={crop} covers={covers} clockOffsetFrames={clockOffsetFrames}/>;
+  if(!props.src)return <MediaImage showBottomScrim={showBottomScrim} src={fallbackImage!} style={props.style} crop={crop} covers={covers} clockOffsetFrames={clockOffsetFrames}/>;
   if (!ready) return null;
-  return <MediaVideo crop={crop} {...props} trimBefore={Math.round(videoStartMs*fps/1000)} />;
+  return <MediaVideo showBottomScrim={showBottomScrim} crop={crop} {...props} trimBefore={Math.round(videoStartMs*fps/1000)} />;
 };

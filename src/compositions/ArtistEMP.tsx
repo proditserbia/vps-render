@@ -88,6 +88,11 @@ export function resolveEmp(p: EmpInput): Copy {
     result[key] = read(p, key);
   for (const key of ["verticalArtist", "verticalTitle"])
     if (result[key].length > 160) throw new Error(`${key} is too long`);
+  if(p.featuredArtistImageSocial!==undefined){
+    const social=read(p,'featuredArtistImageSocial');
+    if(!social)throw new Error('Invalid featuredArtistImageSocial');
+    if(String(p.outputVariant??'').startsWith('social-'))result.featuredArtistImage=social;
+  }
   result.featuredVideo = read(p,empVideoKey(p));
   if (!result.featuredVideo && !result.sourceAudio && !read(p,'featuredVideoSocial10') && !read(p,'featuredVideoSocial15') && readEmpStart(p[String(p.outputVariant??'').endsWith('-10')?'emp10InMs':'emp15InMs'])!==0)
     throw new Error('EMP source start requires a video or source audio');
@@ -246,12 +251,13 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
     { fps } = useVideoConfig();
   const copy = resolveEmp(input),
     variant = (input.outputVariant ?? "landscape-15") as Variant;
-  const imageSlot=input.featuredArtistImage as {crop?:Crop}|undefined;
+  const socialImage=variant.startsWith('social-') && input.featuredArtistImageSocial!==undefined;
+  const imageSlot=(socialImage?input.featuredArtistImageSocial:input.featuredArtistImage) as {crop?:Crop}|undefined;
   const videoSlot=input[empVideoKey(input)] as {crop?:Crop}|undefined;
   const profile=variant.startsWith('social')?'social':'landscape';
   const imageCrop=readCrop((imageSlot as any)?.crops?.[profile]??imageSlot?.crop), videoCrop=readCrop((videoSlot as any)?.crops?.[profile]??videoSlot?.crop);
   const safeArea=readSafeArea((input.safeAreas as any)?.value?.[profile]);
-  const covers=(input.coverArt as {value?:Cover[]}|undefined)?.value;
+  const covers=socialImage?undefined:(input.coverArt as {value?:Cover[]}|undefined)?.value;
   if(covers && (!Array.isArray(covers)||covers.length<1||covers.length>6||covers.some((c,i)=>!c||typeof c.uri!=='string'||!c.uri||!Number.isSafeInteger(c.startMs)||c.startMs<0||c.startMs>=15000||(i===0&&c.startMs!==0)||(i>0&&c.startMs<=covers[i-1].startMs))))throw new Error('Invalid EMP cover sequence');
   covers?.forEach(c=>readCrop(c.crop));
   const spec = outputs[variant];
@@ -348,7 +354,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
               >
                 {video && copy.featuredVideo ? (
                   <Sequence from={timing.revealFrame} layout="none">
-                    <MediaVideo crop={videoCrop}
+                    <MediaVideo showBottomScrim={readTheme(input).showBottomScrim} crop={videoCrop}
                       src={src(copy.featuredVideo)}
                       trimBefore={timing.videoTrimBefore}
                       muted
@@ -360,7 +366,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                     />
                   </Sequence>
                 ) : (
-                  <MediaImage crop={imageCrop} covers={covers}
+                  <MediaImage showBottomScrim={readTheme(input).showBottomScrim} crop={imageCrop} covers={covers}
                     src={src(copy.featuredArtistImage)}
                     style={{
                       width: "100%",

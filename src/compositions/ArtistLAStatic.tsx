@@ -25,7 +25,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
     <AbsoluteFill data-copy-lines={fitted.lineCount} data-placement={fitted.leftShift?'left-shift':'default'} style={{ background: theme.background, color: theme.foreground }}>
       <DoohFonts prefix="LA" />
       <div style={{position:'absolute',inset:0,transform:`translateX(${-shift}px)`}}>
-      <MediaImage
+      <MediaImage showBottomScrim={props.showBottomScrim}
         crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
         style={{
           position: "absolute",

@@ -29,9 +29,10 @@ export const artistLADefaults: ArtistLAProps = {
 };
 export const ArtistSunsetLA = ArtistSunsetLAScene;
 export const ArtistSunsetLAInSitu: React.FC<
-  ArtistLAProps & { children?: React.ReactNode }
+  ArtistLAProps & { children?: React.ReactNode; staticWide?: boolean }
 > = (props) => (
-  <AbsoluteFill style={{ background: "#111" }}>
+  <AbsoluteFill style={{ background: "#111", overflow:'hidden' }}>
+    <div style={{position:'absolute',width:1920,height:1080,transformOrigin:'0 0',transform:props.staticWide ? `matrix(${1800/2557.44},0,0,${1800/2557.44},${325.38*1800/2557.44},${219.68*1800/2557.44})` : undefined}}>
     <Img
       src={doohStaticAsset(props.background)}
       style={{
@@ -58,6 +59,7 @@ export const ArtistSunsetLAInSitu: React.FC<
       <div style={{ width: 2304, height: 936, position: "relative" }}>
         {props.children ?? <ArtistSunsetLA {...props} />}
       </div>
+    </div>
     </div>
   </AbsoluteFill>
 );

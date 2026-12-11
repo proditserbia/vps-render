@@ -1,6 +1,7 @@
 import {useCjkTypography,loadCjkFonts,withCjk} from "../CjkTypography";
 import {MediaImage} from "../MediaFrame";
 import {useCopyLayout} from "../copyLayout";
+import {nyCopySpacing} from './nyCopySpacing';
 import {templateTheme} from '../templateTheme';
 import {DoohVideo} from "../DoohVideo";
 import { doohStaticAsset, DoohFonts, loadDoohFonts } from "../doohAssets";
@@ -9,7 +10,6 @@ import {
   AbsoluteFill,
   Composition,
   Img,
-  OffthreadVideo,
   Sequence,
   interpolate,
   staticFile,
@@ -252,7 +252,9 @@ const MovingCopy: React.FC<{
   const factor = opening ? 1.25 : video ? 0.975 : data.width < 1100 ? 1.03 : 1;
   const artistSize = 194 * factor,
     titleSize = 182 * factor;
-  const layout = useCopyLayout(props.artistName, props.songTitle, "Godz", Math.max(1, data.width-baseX-47), video?420:480, Math.min(artistSize,titleSize));
+  // Keep over-video copy inside Panel 02, well before the physical 02/03 seam.
+  const copyWidth=video?720:Math.max(1,data.width-baseX-47);
+  const layout = nyCopySpacing(useCopyLayout(props.artistName, props.songTitle, "Godz", copyWidth, video?420:480, Math.min(artistSize,titleSize)));
   const x=baseX-(opening&&layout.leftShift?300:0),theme=templateTheme(props);
   const tracks = [
     video ? data.videoArtist : data.artist,
@@ -332,8 +334,9 @@ const MovingCopy: React.FC<{
           h[2] += (1 - progress) * (opening ? 600 : -850);
         }
         const blockTop = opening ? 34 : 48;
-        const gap=Math.max(24,layout.size*.25);
-        const top = layout.leftShift&&i===2 ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+gap, blockTop+layout.artistHeight+layout.titleHeight+2.5*gap][i];
+        const titleGap=layout.lineHeight===1 ? Math.max(24,layout.size*.25) : layout.size*.06;
+        const pillGap=layout.lineHeight===1 ? 1.5*titleGap : layout.size*.32;
+        const top = layout.leftShift&&i===2&&!video ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+titleGap, blockTop+layout.artistHeight+layout.titleHeight+titleGap+pillGap][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.
         if (h[6] * (x + 350) + h[7] * (top + 70) + h[8] < 0) {
@@ -354,7 +357,7 @@ const MovingCopy: React.FC<{
           i === 2
             ? Math.min(1, 24 / longest)
             : 1;
-        const docked=layout.leftShift&&i===2;
+        const docked=layout.leftShift&&i===2&&!video;
         const itemX=docked?(opening?x:video?data.width-1300:210):x;
         if(docked)h=identity;
         return (
@@ -388,7 +391,7 @@ const MovingCopy: React.FC<{
           >
             <FittedCopy
               text={values[i]}
-              maxWidth={docked?(opening?580:video?500:300):Math.max(
+              maxWidth={video?copyWidth:docked?(opening?580:video?500:300):Math.max(
                 1,
                 data.width - x - 47 - (i === 2 ? 68 * factor : 0),
               )}
@@ -398,7 +401,7 @@ const MovingCopy: React.FC<{
                 top,
                 color: video ? "white" : i === 1 ? (props.songTitleColor ?? "#142467") : theme.foreground,
                 whiteSpace: "pre-line",
-                lineHeight: 1,
+                lineHeight: i<2 ? layout.lineHeight : 1,
                 fontFamily:
                   i === 0 ? "GodzExtra, var(--cjk-extra, sans-serif)" : i === 1 ? "GodzBold, var(--cjk-bold, sans-serif)" : "GodzRoboto, var(--cjk-roboto, sans-serif)",
                 fontSize:
@@ -533,7 +536,6 @@ const Scene: React.FC<{
   ];
   // Cover the taller social photo area without inheriting the narrow LED crop.
   // Compensate for the social surface's vertical scale so the photograph keeps its aspect ratio.
-  const socialPhotoScaleY = 2.25 / (2864 / 1668);
   const photoWidth=center?2878:name==='left'?1135:943;
   const photoHeight=center?804:646;
   const sx=Math.max(photoWidth/1280,photoHeight/720*(socialCenter?2864/1668:1));
@@ -595,7 +597,7 @@ const Scene: React.FC<{
                 frame={frame}
                 width={data.width}
               >
-                <MediaImage
+                <MediaImage showBottomScrim={props.showBottomScrim}
                   crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                   style={{
                     ...plane,
@@ -608,7 +610,7 @@ const Scene: React.FC<{
               </GodzillaSideWarp>
             )}
             {directPhoto && (
-              <MediaImage
+              <MediaImage showBottomScrim={props.showBottomScrim}
                 crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                 style={{
                   ...plane,
@@ -638,7 +640,7 @@ const Scene: React.FC<{
                     : polygon(data.photoMask),
                 }}
               >
-                <MediaImage
+                <MediaImage showBottomScrim={props.showBottomScrim}
                   crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
                   style={{
                     ...plane,
@@ -777,7 +779,7 @@ const Scene: React.FC<{
                   zIndex: 0,
                 }}
               >
-                <DoohVideo crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((262/60)*fps)}
+                <DoohVideo showBottomScrim={props.showBottomScrim} crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((262/60)*fps)}
                   videoStartMs={props.videoStartMs}
                   src={props.featuredVideo ? asset(props.featuredVideo) : ""}
                   muted

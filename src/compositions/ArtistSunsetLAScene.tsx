@@ -170,11 +170,13 @@ const TextPlane: React.FC<{
   frame: number;
   start: number;
   settle?: boolean;
+  translation?: [number, number];
   children: React.ReactNode;
-}> = ({ track, frame, start, settle = false, children }) => {
-  if (frame < start || track.length === 0) return null;
-  const h=settledCopyMotion(track,frame,settle);
-  const transform = matrix(h);
+}> = ({ track, frame, start, settle = false, translation, children }) => {
+  if (frame < start || (!translation && track.length === 0)) return null;
+  const transform = translation
+    ? `translate(${translation[0]}px, ${translation[1]}px)`
+    : matrix(settledCopyMotion(track,frame,settle));
   return <div style={{ ...plane, transform }}>{children}</div>;
 };
 
@@ -193,7 +195,12 @@ const Copy: React.FC<{
   const artistTrack = video ? videoArtistEntry : measured.artist;
   const titleTrack = video ? measured.videoTitle : frame>=194 ? measured.artist : measured.title;
   // Exit the photo copy as one surface: independent tracks cross multiline text.
-  const pillTrack = video ? measured.videoPill : frame>=194 ? measured.artist : measured.pill;
+  const pillTrack = frame>=194 ? measured.artist : measured.pill;
+  // Manual LA master, relative to the fitted pill's resting position.
+  // Keep the two-frame lift unfiltered so the 30 fps preview samples it too.
+  const pillFrames = [346,347,348,350,354,358,362,366,370];
+  const pillX = interpolate(frame,pillFrames,[11,10,9,7,4,3,1,0,0],clamp);
+  const pillY = interpolate(frame,pillFrames,[49,12,-4,-3,-2,-1,0,0,0],clamp);
   const style: React.CSSProperties = {
     position: "absolute",
     left,
@@ -250,7 +257,7 @@ const Copy: React.FC<{
           }}
         />
       </TextPlane>
-      <TextPlane track={video ? [[346,1,0,180,0,1,0,0,0,1],[355,1,0,140,0,1,0,0,0,1],[364,1,0,60,0,1,0,0,0,1],[373,1,0,10,0,1,0,0,0,1],[382,1,0,0,0,1,0,0,0,1]] : pillTrack} frame={frame} start={video ? 346 : 48} settle={video}>
+      <TextPlane track={pillTrack} frame={frame} start={video ? 346 : 48} translation={video ? [pillX,pillY] : undefined}>
         <FittedDoohText
           text={props.pillCopy.replace(/\s+/g,' ')}
           prefix="LA"
@@ -267,12 +274,7 @@ const Copy: React.FC<{
             fontSize: 46,
             border: "5px solid currentColor",
             padding: "14px 24px",
-            opacity: interpolate(
-              frame,
-              video ? [346, 348] : [48, 50],
-              [0, 1],
-              clamp,
-            ),
+            opacity: video ? 1 : interpolate(frame,[48,50],[0,1],clamp),
             borderRadius: 18,
           }}
         />

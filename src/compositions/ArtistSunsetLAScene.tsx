@@ -1,6 +1,8 @@
 import {settledCopyMotion} from './copyMotion';
 import {MediaImage} from "../MediaFrame";
 import {framedMediaProjection} from '../mediaProjection';
+import {useCjkTypography} from '../CjkTypography';
+import {laCopySpacing} from './laCopySpacing';
 import {useCopyLayout} from "../copyLayout";
 import {templateTheme} from '../templateTheme';
 import {DoohVideo} from "../DoohVideo";
@@ -188,7 +190,7 @@ const Copy: React.FC<{
 }> = ({ props, frame, fitted, video = false }) => {
   // Share one measured line plan across the photo and video stages.
   const theme=templateTheme(props);
-  const layout = {...fitted, artistHeight:fitted.artistHeight * .9, titleHeight:fitted.titleHeight * .9};
+  const layout = laCopySpacing(fitted,useCjkTypography().locale,.9);
   const left = video ? 85 : 1407-(fitted.leftShift?230:0);
   const top = video ? 40 : 23;
   const scale = video ? (fitted.leftShift ? 0.78 : 0.9) : 1;
@@ -225,7 +227,7 @@ const Copy: React.FC<{
           baseSize={layout.size}
           maxWidth={850}
           maxHeight={fitted.artistHeight}
-          style={{ ...style, top, lineHeight:.9 }}
+          style={{ ...style, top, lineHeight:layout.artistLeading }}
         />
       </TextPlane>
       <TextPlane
@@ -243,8 +245,8 @@ const Copy: React.FC<{
           maxHeight={fitted.titleHeight}
           style={{
             ...style,
-            lineHeight:.9,
-            top: top + (layout.artistHeight + 12) * scale,
+            lineHeight:layout.titleLeading,
+            top: top + (layout.artistHeight + layout.gap) * scale,
             fontFamily: "LABold, var(--cjk-bold, sans-serif)",
             fontSize: 160,
             color: video ? "white" : (props.songTitleColor ?? "#142467"),
@@ -268,7 +270,7 @@ const Copy: React.FC<{
           style={{
             ...style,
             left,
-            top: fitted.leftShift && !video ? 800 : top + (layout.artistHeight + layout.titleHeight + 54) * scale,
+            top: fitted.leftShift && !video ? 800 : top + (layout.artistHeight + layout.titleHeight + layout.gap + 42) * scale,
             display: "inline-block",
             fontFamily: "LARoboto, var(--cjk-roboto, sans-serif)",
             fontSize: 46,

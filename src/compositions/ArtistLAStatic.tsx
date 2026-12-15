@@ -1,5 +1,7 @@
 import {MediaImage} from "../MediaFrame";
 import {FittedDoohText} from "../FittedDoohText";
+import {useCjkTypography} from '../CjkTypography';
+import {laCopySpacing} from './laCopySpacing';
 import {useCopyLayout} from "../copyLayout";
 import {templateTheme} from '../templateTheme';
 import {DoohFonts} from "../doohAssets";
@@ -17,9 +19,9 @@ import type { ArtistLAProps } from "./ArtistSunsetLA";
 export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
   const fitted = useCopyLayout(props.artistName, props.songTitle, "LA", 780, 780, 170);
   const theme=templateTheme(props), shift=fitted.leftShift?230:0;
-  const layout = {...fitted, artistHeight:fitted.artistHeight*.92,titleHeight:fitted.titleHeight*.92};
+  const layout = laCopySpacing(fitted,useCjkTypography().locale,.92);
   const sizes = {artist:layout.size, song:layout.size, pill:50};
-  const songTop=20+layout.artistHeight+12;
+  const songTop=20+layout.artistHeight+layout.gap;
   const pillTop=fitted.leftShift?800:songTop+layout.titleHeight+48;
   return (
     <AbsoluteFill data-copy-lines={fitted.lineCount} data-placement={fitted.leftShift?'left-shift':'default'} style={{ background: theme.background, color: theme.foreground }}>
@@ -97,7 +99,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           width: 860,
           fontFamily: "LAExtra, var(--cjk-extra, sans-serif)",
           fontSize: sizes.artist,
-          lineHeight: .92,
+          lineHeight: layout.artistLeading,
           transform: 'scaleX(1.1)', transformOrigin:'top left',
           whiteSpace: "pre",
         }}
@@ -112,7 +114,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           width: 860,
           fontFamily: "LABold, var(--cjk-bold, sans-serif)",
           fontSize: sizes.song,
-          lineHeight: .92,
+          lineHeight: layout.titleLeading,
           transform: 'scaleX(1.1)', transformOrigin:'top left',
           whiteSpace: "pre",
           color: props.songTitleColor ?? "#466173",

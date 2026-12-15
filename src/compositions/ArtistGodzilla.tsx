@@ -334,8 +334,9 @@ const MovingCopy: React.FC<{
           h[2] += (1 - progress) * (opening ? 600 : -850);
         }
         const blockTop = opening ? 34 : 48;
-        const titleGap=layout.lineHeight===1 ? Math.max(24,layout.size*.25) : layout.size*.06;
-        const pillGap=layout.lineHeight===1 ? 1.5*titleGap : layout.size*.32;
+        // Move title and pill together without changing spacing within either text block.
+        const titleGap=layout.lineHeight===1 ? layout.size*(layout.hangulBoundary ? 0 : .105) : layout.size*.06;
+        const pillGap=layout.lineHeight===1 ? 1.5*Math.max(24,layout.size*.25) : layout.size*.32;
         const top = layout.leftShift&&i===2&&!video ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+titleGap, blockTop+layout.artistHeight+layout.titleHeight+titleGap+pillGap][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.

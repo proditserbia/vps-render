@@ -117,7 +117,7 @@ const Tracked: React.FC<{
   element: Element;
   frame: number;
   props: ArtistLAProps;
-  copy: ReturnType<typeof useCopyLayout> & {lineHeight:number};
+  copy: ReturnType<typeof useCopyLayout> & {lineHeight:number;hangulBoundary:boolean};
 }> = ({ element: e, frame, props, copy }) => {
   const { fps } = useVideoConfig();
   const { opacity, h, frontFacing } = pose(e, frame);
@@ -125,8 +125,12 @@ const Tracked: React.FC<{
   // Keep each AE entry track, but flow title/pill after the measured copy.
   // Text and pill planes use different local scales in the reference.
   let copyOffset = e.kind === 'artist' || e.kind === 'title' ? -40 : 0;
-  if (e.kind === 'title') copyOffset += copy.artistHeight - 105 + copy.size*(copy.lineHeight===1?.38:.12);
-  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245 + copy.size*(copy.lineHeight===1?.5:.24)) * (2.853 / 1.742);
+  const opening = e.id.startsWith('opening');
+  const tighten = copy.lineHeight===1
+    ? copy.size*((opening ? .16 : .09) + (copy.hangulBoundary ? .10 : 0))
+    : 0;
+  if (e.kind === 'title') copyOffset += copy.artistHeight - 105 + copy.size*(copy.lineHeight===1?.38:.12) - tighten;
+  if (e.kind === 'pill') copyOffset = (copy.artistHeight + copy.titleHeight - 245 + copy.size*(copy.lineHeight===1?.5:.24) - tighten) * (2.853 / 1.742);
   if(copy.leftShift && e.kind==='pill') copyOffset=0;
   h[2] += h[1] * copyOffset; h[5] += h[4] * copyOffset; h[8] += h[7] * copyOffset;
   if(copy.leftShift && e.id.startsWith('opening') && (e.kind==='artist'||e.kind==='title')) {

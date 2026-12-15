@@ -1,5 +1,5 @@
 import {hasCjk} from "../cjkText";
-import {withCjk} from "../CjkTypography";
+import {useCjkTypography,withCjk} from "../CjkTypography";
 import {empVideoKey} from './empVideoSource';
 import {useCopyLayout} from "../copyLayout";
 import {readTheme,templateTheme,lightForeground} from '../templateTheme';
@@ -165,6 +165,24 @@ const Fit: React.FC<{
   />
 );
 
+// Keep the approved line breaks and size budget. Only close the space
+// between the two blocks, leaving the title leading and CTA clearance intact.
+export function empArtistGap(locale:string, vertical:boolean, cjk:boolean, size:number) {
+  if (!cjk) return vertical ? 0 : -12;
+  if (locale === 'ko-KR') return -Math.round(size * 0.09);
+  if (locale === 'ja-JP' && vertical) return -Math.round(size * 0.035);
+  return 16;
+}
+
+function empMediaScrim(vertical:boolean, whiteLogo:boolean) {
+  const rgb = whiteLogo ? '0,0,0' : '255,255,255';
+  // The vertical wordmark starts at y=376 on a 1920px plane.
+  if (vertical) return `linear-gradient(180deg, transparent 4%, rgba(${rgb},.50) 18%, rgba(${rgb},.50) 24%, rgba(${rgb},.42) 30%, rgba(${rgb},.42) 60%, transparent 80%)`;
+  // Keep the left copy gradient unchanged, fading the logo backing before the subject.
+  return `radial-gradient(ellipse 740px 530px at 94% 2%, rgba(${rgb},.58), rgba(${rgb},.53) 54%, rgba(${rgb},.20) 77%, rgba(${rgb},.04) 92%, transparent 100%),
+    linear-gradient(90deg,rgba(${rgb},.42),rgba(${rgb},.28) 48%,transparent 82%)`;
+}
+
 const CopyBlock: React.FC<{
   copy: Copy;
   vertical: boolean;
@@ -182,8 +200,9 @@ const CopyBlock: React.FC<{
   if(copyWidth<120||copyHeight<24)throw new Error('The copy safe area is too small for artist, title and pill');
   const cjk=hasCjk(artist+title);
   const lineHeight=cjk?1.12:1;
-  const artistGap=cjk?16:(vertical?0:-12);
-  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight-(cjk?artistGap:0),vertical?118:128,'emp',lineHeight);
+  const {locale}=useCjkTypography();
+  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight-(cjk?16:0),vertical?118:128,'emp',lineHeight);
+  const artistGap=empArtistGap(locale,vertical,cjk,layout.size);
   const color = video ? copy.videoTextColor : copy.textColor;
   return (
     <div
@@ -378,9 +397,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                 <AbsoluteFill
                   style={{
                     // Localized scrim travels with the media plane and remains beneath copy.
-                    background: vertical
-                      ? `linear-gradient(180deg,transparent 15%,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42) 30%,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42) 60%,transparent 80%)`
-                      : `linear-gradient(90deg,rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.42),rgba(${video||copy.colorMode==='dark'?'0,0,0':'255,255,255'},.28) 48%,transparent 82%)`,
+                    background: empMediaScrim(vertical, video || copy.colorMode==='dark'),
                     pointerEvents:'none',
                   }}
                 />

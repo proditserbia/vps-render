@@ -3,13 +3,14 @@ const path = require('node:path');
 const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');
 const {renderMedia, RenderInternals} = require('@remotion/renderer');
-const execFileAsync = promisify(execFile);
+const runFile = promisify(execFile);
 const {prepareEmpAudio} = require('./emp-audio-preparation.cjs');
 
 // Raw intermediate AAC loses encoder priming information in the current renderer.
 // Keep the mix lossless until the final MP4 mux, which preserves that information.
 // No source offset or timeline compensation is applied. Video is copied unchanged.
-async function renderEmpMedia(options) {
+async function renderEmpMedia(options, signal) {
+  const execFileAsync=(file,args,opts)=>runFile(file,args,{...opts,signal});
   const output = path.resolve(options.outputLocation);
   // /tmp output directories may be absent after a reboot or cleanup.
   await fs.mkdir(path.dirname(output), {recursive: true});
@@ -23,7 +24,7 @@ async function renderEmpMedia(options) {
       binariesDirectory: options.binariesDirectory ?? null,
     });
     const ffprobe = RenderInternals.getExecutablePath({type:'ffprobe',indent:false,logLevel:'error',binariesDirectory:options.binariesDirectory??null});
-    const prepared = await prepareEmpAudio({options,ffmpeg,ffprobe,temp});
+    const prepared = await prepareEmpAudio({signal,options,ffmpeg,ffprobe,temp});
     console.log('[emp-audio]', JSON.stringify(prepared.reports));
     const result = await renderMedia({...options, inputProps:prepared.props, composition:{...options.composition,props:{...options.composition.props,...prepared.props}}, outputLocation: intermediate, audioCodec: 'pcm-16'});
     const mixedMeta=JSON.parse((await execFileAsync(ffprobe,['-v','error','-show_streams','-of','json',intermediate])).stdout);

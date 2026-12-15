@@ -6,6 +6,7 @@ require('dotenv').config({path: path.join(__dirname, '.env')});
 const express = require('express');
 const {bundle} = require('@remotion/bundler');
 const {
+  makeCancelSignal,
   renderMedia,
   renderStill,
   ensureBrowser,
@@ -221,6 +222,22 @@ function enqueueRenderJob(job) {
   void maybeRunWorker();
   return receipt;
 }
+const {keyOf}=require('./durable-render-queue.cjs');
+const activeCancels=new Map();
+app.post('/cancel', (req,res)=>{
+  const secret=Buffer.from(req.get('x-render-secret') || '');
+  const expected=Buffer.from(RENDER_CALLBACK_SECRET);
+  if(!expected.length || secret.length!==expected.length || !require('node:crypto').timingSafeEqual(secret,expected))
+    return res.sendStatus(403);
+  const {jobId,attempt}=req.body || {};
+  if(typeof jobId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(jobId)||!Number.isSafeInteger(attempt)||attempt<1)
+    return res.sendStatus(400);
+  const job={jobId,attempt};
+  const state=renderQueue.cancel(job);
+  if(state==='cancelled')activeCancels.get(keyOf(job))?.();
+  maybeRunWorker();
+  res.json({state});
+});
 const workerPool=createWorkerPool({queue:renderQueue,limit:RENDER_MAX_CONCURRENT,
   ready:()=>bundleReady&&!stopping,
   async processRecord(record){
@@ -231,8 +248,19 @@ const workerPool=createWorkerPool({queue:renderQueue,limit:RENDER_MAX_CONCURRENT
     }
     let result=record.result;
     if(record.state==='queued'){
+      const key=keyOf(job);
+      if(renderQueue.state.records[key]?.cancelled)return;
       renderQueue.start(job);
-      result=await executeRenderJob(job);
+      const {cancel,cancelSignal}=makeCancelSignal();
+      const controller=new AbortController();
+      activeCancels.set(key,()=>{controller.abort();cancel();});
+      try {
+        result=await executeRenderJob(job,cancelSignal,controller.signal);
+      } finally {
+        activeCancels.delete(key);
+      }
+      // The durable cancellation callback replaces any late renderer result.
+      if(renderQueue.state.records[key]?.cancelled)return;
       renderQueue.result(job,result);
     }
     if(await postCallback(job.jobId,result))renderQueue.done(job);
@@ -252,7 +280,7 @@ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
 /**
  * Execute a single render job and POST the result to the callback URL.
  */
-async function executeRenderJob({jobId, composition, inputProps, outputFormat, codec, attempt}) {
+async function executeRenderJob({jobId, composition, inputProps, outputFormat, codec, attempt}, cancelSignal, signal) {
   const log = makeLog(jobId);
   if (!jobId) {
     throw new Error('jobId is required for deterministic output filename');
@@ -276,6 +304,7 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
 
     log.info('Ensuring browser is available...');
     await ensureBrowser();
+    signal.throwIfAborted();
 
     log.info('Selecting composition...');
     const serveUrl = bundlePath;
@@ -300,7 +329,9 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
       log.info(`Still rendering... ${Math.round((Date.now() - startedAt) / 1000)}s elapsed`);
     }, 5000);
 
+    signal.throwIfAborted();
     const renderOptions = {
+      cancelSignal,
       serveUrl,
       composition: selectedComposition,
       codec,
@@ -375,8 +406,8 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
       };
     }
 
-    if (isStill) await renderStill({serveUrl,composition:selectedComposition,inputProps,frame:isEmpPng ? 0 : 25,imageFormat:isEmpPng ? 'png' : 'jpeg',...(isEmpPng ? {} : {jpegQuality:100}),output:outputPath});
-    else if (composition === 'emp-v1') await renderEmpMedia(renderOptions);
+    if (isStill) await renderStill({cancelSignal,serveUrl,composition:selectedComposition,inputProps,frame:isEmpPng ? 0 : 25,imageFormat:isEmpPng ? 'png' : 'jpeg',...(isEmpPng ? {} : {jpegQuality:100}),output:outputPath});
+    else if (composition === 'emp-v1') await renderEmpMedia(renderOptions,signal);
     else await renderMedia(renderOptions);
 
     const elapsedMs = Date.now() - startedAt;
@@ -408,6 +439,10 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
     };
   } catch (error) {
     const elapsedMs = Date.now() - startedAt;
+    if(signal.aborted){
+      log.info('Cancelled by package owner');
+      return {jobId,attempt,success:false,cancelled:true};
+    }
     log.error('=== RENDER ERROR ===');
     log.error(`Failed after ${(elapsedMs / 1000).toFixed(1)}s`);
     log.error('Error type:', error?.constructor?.name || typeof error);

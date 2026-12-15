@@ -2,16 +2,17 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {promisify}=require('node:util');
 const {execFile}=require('node:child_process');
-const run=promisify(execFile);
+const runFile=promisify(execFile);
 const read=v=>typeof v==='string'?v:(v?.value??v?.uri??'');
 const rate=48000;
 
-async function normalizeTrack({ffmpeg,ffprobe,source,temp,name,start=0,duration,target}) {
+async function normalizeTrack({signal,ffmpeg,ffprobe,source,temp,name,start=0,duration,target}) {
   if(!source)return {uri:'',report:{name,missing:true}};
+  const run=(file,args)=>runFile(file,args,{signal});
   const input=path.join(temp,name+'-input');
   const url=new URL(source);
   if(!['http:','https:'].includes(url.protocol))throw new Error('EMP audio input must be an HTTP(S) asset URL');
-  const response=await fetch(url,{signal:AbortSignal.timeout(120000)});
+  const response=await fetch(url,{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(120000)]):AbortSignal.timeout(120000)});
   if(!response.ok)throw new Error(`EMP ${name} download failed: HTTP ${response.status}`);
   const handle=await fs.open(input,'w');let size=0;
   try{for await(const chunk of response.body){size+=chunk.length;if(size>105*1024*1024)throw new Error('EMP audio input exceeds 105 MB');await handle.writeFile(chunk);}}finally{await handle.close();}
@@ -45,7 +46,7 @@ function empMusicSource(props) {
   return read(props.sourceAudio)||read(social?props[short?'featuredVideoSocial10':'featuredVideoSocial15']:undefined)||read(short ? props.featuredVideo10 : undefined)||read(props.featuredVideo);
 }
 
-async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {
+async function prepareEmpAudio({signal,options,ffmpeg,ffprobe,temp}) {
   const props={...(options.inputProps??{})};
   // Never trust caller-provided internal prepared sources.
   for(const key of ['_empPreparedAudio','_empMusic','_empLiner'])delete props[key];
@@ -56,8 +57,8 @@ async function prepareEmpAudio({options,ffmpeg,ffprobe,temp}) {
   if(!Number.isSafeInteger(inMs)||inMs<0)throw new Error('Invalid EMP source offset');
   const start=Math.round(inMs*fps/1000)/fps;
   const voiceStart=Math.round((short?.55:4.04)*fps)/fps;
-  const music=await normalizeTrack({ffmpeg,ffprobe,source:empMusicSource(props),temp,name:'music',start,duration,target:-18});
-  const voice=await normalizeTrack({ffmpeg,ffprobe,source:read(props.artistLiner),temp,name:'voice',duration:Math.max(.01,duration-voiceStart),target:-16});
+  const music=await normalizeTrack({signal,ffmpeg,ffprobe,source:empMusicSource(props),temp,name:'music',start,duration,target:-18});
+  const voice=await normalizeTrack({signal,ffmpeg,ffprobe,source:read(props.artistLiner),temp,name:'voice',duration:Math.max(.01,duration-voiceStart),target:-16});
   Object.assign(props,{_empPreparedAudio:'1',_empMusic:music.uri,_empLiner:voice.uri});
   return {props,reports:[music.report,voice.report]};
 }

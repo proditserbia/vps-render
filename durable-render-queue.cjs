@@ -30,13 +30,27 @@ class DurableRenderQueue {
     if(!normalized.attempt)delete normalized.attempt;
     const key=keyOf(normalized),fingerprint=crypto.createHash('sha256').update(JSON.stringify(stable(normalized))).digest('hex');
     const found=this.state.records[key];
-    if(found){if(found.fingerprint!==fingerprint){const e=new Error('Same job attempt has different inputs');e.status=409;throw e;}return {duplicate:true,state:found.state};}
+    if(found){if(found.cancelled)return {duplicate:true,state:found.state};if(found.fingerprint!==fingerprint){const e=new Error('Same job attempt has different inputs');e.status=409;throw e;}return {duplicate:true,state:found.state};}
     this.commit(state=>{
       // Retain completed receipts for 7 days to deduplicate delayed HTTP retries.
       for(const [k,r] of Object.entries(state.records))if(r.state==='done'&&r.completedAt<Date.now()-7*86400000)delete state.records[k];
       state.records[key]={job:normalized,fingerprint,state:'queued',createdAt:Date.now(),recoveries:0};
     });
     return {duplicate:false,state:'queued'};
+  }
+  cancel({jobId,attempt}){
+    const job={jobId,attempt}, key=keyOf(job);
+    const current=this.state.records[key];
+    if(current?.cancelled)return 'cancelled';
+    if(current?.state==='done'||current?.state==='callback')return 'finished';
+    // A cancel can arrive before the corresponding POST /render. Keep a receipt
+    // even then so delayed submissions and process recovery cannot restart it.
+    this.commit(state=>{
+      state.records[key]={job,createdAt:Date.now(),recoveries:0,fingerprint:'cancelled',
+        state:'callback',cancelled:true,nextAt:0,
+        result:{...job,success:false,cancelled:true,error:'Cancelled by package owner'}};
+    });
+    return 'cancelled';
   }
   next(now=Date.now(),excluded=new Set()){return Object.values(this.state.records).filter(r=>!excluded.has(keyOf(r.job))&&(r.state==='queued'||r.state==='callback'&&(r.nextAt??0)<=now)).sort((a,b)=>a.createdAt-b.createdAt)[0]??null;}
   update(job,change){this.commit(s=>change(s.records[keyOf(job)]));}

@@ -119,6 +119,39 @@ export function readCrop(value: unknown): Crop {
       throw new Error(`Invalid crop ${k}`);
   return { x: c.x ?? 0.5, y: c.y ?? 1 / 3, zoom: c.zoom ?? 1 };
 }
+// Only the private cover server supplies a source rect. Preserve the full
+// source's object-fit geometry even when only a window of it was decoded.
+function coverElement(uri: string, crop?: Crop) {
+  const match = /^http:\/\/127\.0\.0\.1:\d+\/[^#]+#region=(\d+,\d+,\d+,\d+,\d+,\d+)$/.exec(uri);
+  const x = crop?.x ?? .5, y = crop?.y ?? 1/3;
+  if (!match) return <CoverImage src={mediaUri(uri)} style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:(x*100)+'% '+(y*100)+'%'}}/>;
+  const [w,h,left,top,width,height] = match[1].split(',').map(Number);
+  return <PhotoWindow uri={uri} x={x} y={y} source={[w,h,left,top,width,height]}/>;
+}
+
+function PhotoWindow({uri,x,y,source}: {uri:string;x:number;y:number;source:number[]}) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const [size,setSize] = React.useState<[number,number]>();
+  React.useLayoutEffect(() => {
+    const node = box.current!;
+    setSize([node.offsetWidth,node.offsetHeight]);
+  }, []);
+  const [w,h,left,top,width,height] = source;
+  const [vw,vh] = size ?? [1,1];
+  const scale = Math.max(vw/w,vh/h);
+  // Chromium snaps the two object-fit edges before applying the scene's
+  // zoom and perspective. Reproduce that once, never round the extracted ROI.
+  const ox=(vw-w*scale)*x, oy=(vh-h*scale)*y;
+  const sx=(Math.round(ox+w*scale)-Math.round(ox))/w;
+  const sy=(Math.round(oy+h*scale)-Math.round(oy))/h;
+  const dx = Math.round(ox) + left*sx;
+  const dy = Math.round(oy) + top*sy;
+  return <div ref={box} style={{position:'relative',width:'100%',height:'100%'}}>
+    {size && <CoverImage src={uri} style={{position:'absolute',left:0,top:0,width:'100%',height:'100%',
+      transformOrigin:'0 0', transform:'matrix('+[width*sx/vw,0,0,height*sy/vh,dx,dy].join(',')+')',
+    }}/>}
+  </div>;
+}
 export function MediaImage({
   src,
   style,
@@ -144,7 +177,7 @@ export function MediaImage({
   const blend=progress*progress*(3-2*progress);
   // A cover change must not reuse an Img whose previous decode is still pending.
   const layer=(uri:string,c:Crop|undefined,opacity:number,coverIndex:number)=><MediaFrame key={`${coverIndex}:${uri}`} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity}} crop={c}>
-    <CoverImage src={mediaUri(uri)} style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${(c?.x??.5)*100}% ${(c?.y??1/3)*100}%`}}/>
+    {coverElement(uri,c)}
   </MediaFrame>;
   return <div style={{...style,position:style?.position??'relative',overflow:'hidden'}}>
     {previous && blend<1 && layer(previous.uri,previous.crop??crop,1,index-1)}

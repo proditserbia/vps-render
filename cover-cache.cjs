@@ -9,6 +9,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const exec = require('node:util').promisify(require('node:child_process').execFile);
 const { RenderInternals } = require('@remotion/renderer');
 const { bucket } = require('./src/dooh-storage.json');
+const { profile, optimize } = require('./cover-optimize.cjs');
 const limit = 100 * 1024 * 1024;
 const supported = new Set([
   'emp-v1',
@@ -212,7 +213,7 @@ function createCoverCache({
       }
       for (const [key, e] of leases) {
         e.last = Date.now();
-        if (--e.refs === 0 && !e.size) {
+        if (--e.refs === 0 && !e.size && !e.skipped) {
           if (entries.get(key) === e) entries.delete(key);
           e.controller.abort();
           void e.promise.then(() => fsp.rm(e.file, { force: true })).catch(() => {});
@@ -221,15 +222,7 @@ function createCoverCache({
       leases.clear();
       void cleanup();
     }
-    async function stage(slot, label) {
-      const field = typeof slot?.value === 'string' ? 'value' : 'uri';
-      const raw = slot?.[field];
-      if (typeof raw !== 'string' || !/^https?:/i.test(raw)) return;
-      const url = new URL(raw);
-      if (!allow(url)) throw Error('Unapproved cover source: ' + label);
-      const key = createHash('sha256').update(raw).digest('hex');
-      const asset = key.slice(0, 16);
-      const report = (data) => log.info('[cover-cache]', JSON.stringify({ label, asset, ...data }));
+    async function acquire(key, build) {
       signal.throwIfAborted();
       let e = entries.get(key);
       const hit = !!e;
@@ -238,8 +231,13 @@ function createCoverCache({
         const controller = new AbortController();
         e = { refs: 0, size: 0, file, controller };
         entries.set(key, e);
-        e.promise = download(url, file, controller.signal, report)
+        e.promise = build(file, controller.signal)
           .then((result) => {
+            if (!result) {
+              e.skipped = true;
+              if (entries.get(key) === e) entries.delete(key);
+              return null;
+            }
             e.size = result.bytes;
             return result;
           })
@@ -248,7 +246,7 @@ function createCoverCache({
             throw err;
           });
       }
-      if (!leases.has(key)) {
+      if (leases.get(key) !== e) {
         leases.set(key, e);
         e.refs++;
       }
@@ -261,15 +259,53 @@ function createCoverCache({
             signal.addEventListener('abort', abort, { once: true });
           }),
         ]);
+        return { result, hit };
+      } finally {
+        signal.removeEventListener('abort', abort);
+      }
+    }
+    async function stage(slot, label) {
+      const field = typeof slot?.value === 'string' ? 'value' : 'uri';
+      const raw = slot?.[field];
+      if (typeof raw !== 'string' || !/^https?:/i.test(raw)) return;
+      const url = new URL(raw);
+      if (!allow(url)) throw Error('Unapproved cover source: ' + label);
+      const key = createHash('sha256').update(raw).digest('hex');
+      const asset = key.slice(0, 16);
+      const report = (data) => log.info('[cover-cache]', JSON.stringify({ label, asset, ...data }));
+      signal.throwIfAborted();
+      try {
+        const { result, hit } = await acquire(key, (file, sig) => download(url, file, sig, report));
         report({ event: hit ? 'reuse' : 'validated', bytes: result.bytes, type: result.type });
         const route = '/' + randomUUID() + '/' + label + '-' + asset;
-        routes.set(route, result);
-        slot[field] = 'http://127.0.0.1:' + server.address().port + route;
+        let served = result;
+        const settings = profile(composition, props, slot, label);
+        if (settings) {
+          const derivedKey = key + JSON.stringify(settings);
+          try {
+            const derived = await acquire(derivedKey, (file, sig) =>
+              optimize(result, file, settings, sig),
+            );
+            if (derived.result) {
+              served = derived.result;
+              report({
+                event: derived.hit ? 'optimized-reuse' : 'optimized',
+                original: served.geometry.slice(0, 2),
+                size: [served.width, served.height],
+                zoom: settings.zoom,
+              });
+            }
+          } catch (error) {
+            signal.throwIfAborted();
+            report({ event: 'optimization-fallback', reason: error.code || error.name });
+          }
+        }
+        routes.set(route, served);
+        const geometry = served.geometry ? '#region=' + served.geometry.join(',') : '';
+        slot[field] = 'http://127.0.0.1:' + server.address().port + route + geometry;
       } catch (err) {
         signal.throwIfAborted();
         throw Error('Cover ' + label + ' [' + asset + ']: ' + err.message);
-      } finally {
-        signal.removeEventListener('abort', abort);
       }
     }
     try {

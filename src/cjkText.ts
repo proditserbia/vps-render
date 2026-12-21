@@ -50,9 +50,9 @@ export function wrapCjkParagraph(text:string,width:number,measure:(s:string)=>nu
     if(line.trim())lines.push(line.trim());return lines;
   };
   let lines=wrapAt(width);
-  // Avoid a nearly empty final JP/CN line, without adding lines or changing
+  // Balance two-line Han titles (including 6+4 or 7+3), without adding lines or changing
   // explicit paragraph boundaries. Punctuation clusters remain indivisible.
-  if(lines.length>1 && measure(lines[lines.length-1])<measure(lines[0])*.45){
+  if(lines.length>1 && ((lines.length===2 && /[\p{Script=Han}]/u.test(text)) || measure(lines[lines.length-1])<measure(lines[0])*.45)){
     const score=(values:string[])=>{const widths=values.map(measure);return Math.max(...widths)-Math.min(...widths);};
     let best=score(lines);const count=lines.length;
     for(let factor=.95;factor>=.55;factor-=.05){

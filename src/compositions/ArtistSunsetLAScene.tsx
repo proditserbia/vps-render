@@ -1,6 +1,6 @@
 import {settledCopyMotion} from './copyMotion';
 import {MediaImage} from "../MediaFrame";
-import {framedMediaProjection} from '../mediaProjection';
+import {framedMediaProjection, relativeMediaProjection} from '../mediaProjection';
 import {useCjkTypography} from '../CjkTypography';
 import {laCopySpacing} from './laCopySpacing';
 import {useCopyLayout} from "../copyLayout";
@@ -105,6 +105,8 @@ const photoMotion: Track = photoRefined.map((row) => [
   ...quadHomography(row.slice(1), 1615, 975),
 ]);
 
+// The tracked plane includes hidden overscan on its left and top edges.
+const settledPhoto = sample(photoMotion, 120);
 const UI: React.FC<{ frame: number; photo?: boolean; leftShift?:boolean }> = ({ frame, photo, leftShift }) => {
   const progress = photo
     ? 56 + (frame / 60) * 1.1
@@ -296,6 +298,8 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
   const frame = (useCurrentFrame() * 60) / fps;
   // The measured footage track includes the original demo video's crop.
   // Frame new media in the settled visible player, then apply only its AE motion.
+  const photoPose = sample(photoMotion, frame);
+  const coverPose = relativeMediaProjection(photoPose, settledPhoto);
   const footageCrop = props.featuredVideo ? props.videoCrop : props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
   // R2: hold until the measured artist/title exit begins at master frame 198.
   // Use the master timeline so 30 fps InSitu and 60 fps exports stay aligned.
@@ -329,25 +333,27 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
               position: "absolute",
               left: 0,
               top: 0,
-              width: 1615,
-              height: 975,
-              borderRadius: 52,
+              width: 1360,
+              height: 894,
+              borderBottomRightRadius: 80,
               overflow: "hidden",
               transformOrigin: "0 0",
-              transform: matrix(sample(photoMotion, frame)),
+              transform: matrix(coverPose),
             }}
           >
             <MediaImage showBottomScrim={props.showBottomScrim}
               crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
               style={{
                 position: "absolute",
-                width: 1615,
-                height: 975,
+                width: 1360,
+                height: 894,
                 left: 0,
                 top: 0,
                 objectFit: "cover",
               }}
             />
+          </div>
+          <div style={{...plane,width:1615,height:975,transform:matrix(photoPose),overflow:'hidden',borderRadius:52}}>
             <UI frame={frame} photo leftShift={fitted.leftShift} />
           </div></div>
           {frame < 264 && <Copy props={props} frame={frame} fitted={fitted} />}

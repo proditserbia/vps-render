@@ -132,7 +132,7 @@ const Logo: React.FC<{
   };
   return (
     <>
-      <Img src={asset} style={style} />
+      <Img src={asset} style={{...style,filter:"drop-shadow(0 3px 6px rgba(0,0,0,.40))"}} />
       <div
         style={{
           ...style,
@@ -177,7 +177,8 @@ export function empArtistGap(locale:string, vertical:boolean, cjk:boolean, size:
 }
 
 function empMediaScrim(vertical:boolean, whiteLogo:boolean) {
-  const rgb = whiteLogo ? '0,0,0' : '255,255,255';
+  if (!whiteLogo) return 'none';
+  const rgb = '0,0,0';
   // The vertical wordmark starts at y=376 on a 1920px plane.
   if (vertical) return `linear-gradient(180deg, transparent 4%, rgba(${rgb},.50) 18%, rgba(${rgb},.50) 24%, rgba(${rgb},.42) 30%, rgba(${rgb},.42) 60%, transparent 80%)`;
   // Keep the left copy gradient unchanged, fading the logo backing before the subject.
@@ -197,13 +198,16 @@ const CopyBlock: React.FC<{
     vertical && copy.verticalArtist ? copy.verticalArtist : copy.artistName;
   const title =
     vertical && copy.verticalTitle ? copy.verticalTitle : copy.songTitle;
-  const copyWidth=safeArea ? safeArea.width*(vertical?1080:1920) : vertical?820:1150;
+  const cjk=hasCjk(artist+title);
+  const available=safeArea ? safeArea.width*(vertical?1080:1920) : vertical?820:1150;
+  const {locale}=useCjkTypography();
+  // JP Display has narrower glyphs than the regional Noto faces.
+  const copyWidth=cjk && !vertical ? Math.min(available,locale==='ja-JP'?590:660) : available;
   const copyHeight=safeArea ? safeArea.height*(vertical?1920:1080)-110 : vertical?430:330;
   if(copyWidth<120||copyHeight<24)throw new Error('The copy safe area is too small for artist, title and pill');
-  const cjk=hasCjk(artist+title);
   const lineHeight=cjk?1.12:1;
-  const {locale}=useCjkTypography();
-  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight-(cjk?16:0),vertical?118:128,'emp',lineHeight);
+  const chinese=cjk && (locale==='zh-HK'||locale==='zh-TW');
+  const layout=useCopyLayout(artist,title,'Mega',copyWidth,copyHeight-(cjk?16:0),vertical?(chinese?104:118):128,'emp',lineHeight);
   const artistGap=empArtistGap(locale,vertical,cjk,layout.size);
   const color = video ? copy.videoTextColor : copy.textColor;
   return (
@@ -212,7 +216,7 @@ const CopyBlock: React.FC<{
         position: "absolute",
         left: safeArea ? safeArea.x*(vertical?1080:1920) : vertical ? 120 : 130,
         top: safeArea ? safeArea.y*(vertical?1920:1080) : vertical ? 520 : 180,
-        width: safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150,
+        width: copyWidth,
         color,
       }}
     >
@@ -223,7 +227,7 @@ const CopyBlock: React.FC<{
           text={layout.artist}
           bold
           size={layout.size}
-          width={safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150}
+          width={copyWidth}
           height={layout.artistHeight}
           style={{ marginBottom: artistGap, lineHeight }}
         />
@@ -234,7 +238,7 @@ const CopyBlock: React.FC<{
         <Fit
           text={layout.title}
           size={layout.size}
-          width={safeArea ? safeArea.width*(vertical?1080:1920) : vertical ? 820 : 1150}
+          width={copyWidth}
           height={layout.titleHeight}
           style={{
             color: video ? color : copy.songTitleColor,

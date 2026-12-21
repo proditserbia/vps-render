@@ -23,7 +23,7 @@ function profile(composition, props, slot, label) {
   if (emp) return { x, y, zoom, ratios: [social ? 9 / 16 : 16 / 9], budget: social ? 2160 : 3840 };
   if (composition === 'us-dooh-la-test-v1') {
     if (variant.startsWith('static')) return { x, y, zoom, ratios: [1360 / 894], budget: 2720 };
-    return { x, y, zoom, ratios: [1615 / 975, 16 / 9], budget: 4096 };
+    return { x, y, zoom, ratios: [1360 / 894, 16 / 9], budget: 4096 };
   }
   // A panel is a window into the SAME 8248-pixel central surface as the flat.
   return { x, y, zoom, ratios: [16 / 9], budget: social || variant === 'insitu' ? 4096 : 8704 };

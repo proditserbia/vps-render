@@ -542,17 +542,39 @@ const Scene: React.FC<{
   const sx=Math.max(photoWidth/1280,photoHeight/720*(socialCenter?2864/1668:1));
   const sy=sx/(socialCenter?2864/1668:1);
   const photoSource=[sx,0,(photoWidth-1280*sx)*(imageCrop?.x??.5),0,sy,(photoHeight-720*sy)*(imageCrop?.y??1/3),0,0,1];
-  let photoImageH = multiply(photoH, photoSource);
-  if (center && frame >= 254 && frame <= 270) {
-    const invImage = inverse(photoImageH);
-    if (invImage[6] * 3500 + invImage[7] * 417 + invImage[8] < 0)
-      photoImageH = photoImageH.map((v) => -v);
+  const photoOutline = data.photoMasks?.[String(Math.round(frame))];
+  const directPhoto = center && frame >= 250 && frame <= 288 && !!photoOutline?.length;
+  let imagePlane = photoH;
+  if (directPhoto) {
+    // The tracked plane crosses the camera during the flip. Keep its silhouette
+    // and player graphics, but bound the perspective of the outgoing texture.
+    // Map screen pixels back to the photo, with positive depth across the matte.
+    const left = Math.min(...photoOutline.map(([x]) => x));
+    const t = interpolate(frame, [250, 280], [0, 1], clamp);
+    const depth = 0.00025;
+    const originX = 620 * (1 - t) ** 2;
+    const dx = 1.16 - 0.43 * t + originX * depth;
+    const dy = 0.69 + 0.24 * t;
+    const stable = [
+      dx, 0, originX - dx * left,
+      0.035, dy, (804 - 834 * dy) / 2 - 0.035 * left,
+      depth, 0, 1 - depth * left,
+    ];
+    if (frame < 257) {
+      const tracked = inverse(photoH);
+      const atCenter = (m: number[]) => m[6] * 3100 + m[7] * 417 + m[8];
+      const ratio = atCenter(stable) / atCenter(tracked);
+      const u = (frame - 250) / 7;
+      const blend = u * u * (3 - 2 * u);
+      imagePlane = inverse(stable.map((v, i) => v * blend + tracked[i] * ratio * (1 - blend)));
+    } else {
+      imagePlane = inverse(stable);
+    }
   }
+  const photoImageH = multiply(imagePlane, photoSource);
   const photoBottom = center ? 804 : 646;
   const warpPhoto =
     !center && frame > 246 && frame < (name === "left" ? 280 : 284);
-  const directPhoto = center && frame >= 254 && frame <= 270;
-  const photoOutline = data.photoMasks?.[String(Math.round(frame))];
   // The outgoing photo remains in front of the incoming player until it exits.
   // AE silhouettes overlap here; the video matte alone includes both planes.
   const outsidePhoto =

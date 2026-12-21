@@ -77,6 +77,8 @@ export function useCopyLayout(
   lineHeight = 1,
 ) {
   const {locale,family}=useCjkTypography();
+  const chinese=(locale==='zh-HK'||locale==='zh-TW')&&hasCjk(artist+title);
+  const measuredBase=placement==='dooh'&&chinese ? Math.floor(base*.88) : base;
   const [layout, setLayout] = useState({
     artist,
     title,
@@ -101,7 +103,7 @@ export function useCopyLayout(
             title,
             width,
             maxHeight,
-            base,
+            measuredBase,
             (text, kind, size) => {
               ctx.font = `${size}px ${family(`${prefix}${kind === "artist" ? "Extra" : "Bold"}, var(--cjk-${kind === "artist" ? "extra" : "bold"}, sans-serif)`)}`;
               return ctx.measureText(text).width;
@@ -119,6 +121,6 @@ export function useCopyLayout(
       continueRender(handle);
       continueRender(initial);
     };
-  }, [artist, title, prefix, width, maxHeight, base, placement, initial, locale, lineHeight]);
+  }, [artist, title, prefix, width, maxHeight, measuredBase, placement, initial, locale, lineHeight]);
   return layout;
 }

@@ -1,3 +1,4 @@
+import {safeAsset} from './imageDecodeDiagnostics';
 import React from "react";
 import {mediaClockMs} from './mediaClock';
 import {
@@ -42,14 +43,32 @@ export const mediaUri = (s: string) =>
 // that resource once before mounting their Img elements, instead of competing
 // decode requests. Retain only in-flight promises, not decoded bitmap objects.
 const pendingCoverDecodes = new Map<string, Promise<void>>();
-function decodeCover(src: string): Promise<void> {
+let decodeQueue = Promise.resolve();
+function decodeCover(src: string, frame: number, fps: number): Promise<void> {
   const pending = pendingCoverDecodes.get(src);
   if (pending) return pending;
-  const request = (async () => {
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-  })();
+  const request = decodeQueue.then(async () => {
+    const asset = safeAsset(src);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const image = new Image();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new DOMException("Image load failed", "ImageLoadError"));
+          image.src = src;
+        });
+        await image.decode();
+        if (attempt > 1) console.info('[image-decode] ' + JSON.stringify({event:'recovered',asset,frame,fps,attempt}));
+        return;
+      } catch (error) {
+        const reason = error instanceof Error ? error.name : 'DecodeError';
+        console.warn('[image-decode] ' + JSON.stringify({event:'cover-error',asset,frame,fps,attempt,reason}));
+        if (attempt === 3) throw new Error(reason + ': cannot decode ' + asset + ' at frame ' + frame + ' after 3 attempts');
+        await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+      }
+    }
+  });
+  decodeQueue = request.catch(() => undefined);
   pendingCoverDecodes.set(src, request);
   void request.then(
     () => pendingCoverDecodes.delete(src),
@@ -58,6 +77,9 @@ function decodeCover(src: string): Promise<void> {
   return request;
 }
 function RenderingCoverImage(props: {src: string; style: React.CSSProperties}) {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const start = React.useRef({frame, fps});
   const [ready, setReady] = React.useState(false);
   const [handle] = React.useState(() => delayRender('Decoding shared cover image'));
   const released = React.useRef(false);
@@ -66,7 +88,7 @@ function RenderingCoverImage(props: {src: string; style: React.CSSProperties}) {
   }, [handle]);
   React.useEffect(() => {
     let active = true;
-    decodeCover(props.src).then(
+    decodeCover(props.src, start.current.frame, start.current.fps).then(
       () => { if (active) setReady(true); },
       (error) => { if (active) cancelRender(error); },
     );

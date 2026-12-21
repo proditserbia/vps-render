@@ -16,6 +16,7 @@ const os = require('os');
 const fs = require('fs');
 const {renderEmpMedia} = require('./render-emp-media.cjs');
 
+const coverCache = require('./cover-cache.cjs').createCoverCache();
 const app = express();
 app.use(express.json({limit: '10mb'}));
 
@@ -296,12 +297,15 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
   const filename = `${jobId}${attempt ? `-a${attempt}` : ''}.${isStill ? outputFormat : CANONICAL_EXTENSION}`;
   const outputPath = path.join(OUTPUT_DIR, filename);
 
+  let stagedCovers;
   let interval = null;
   const startedAt = Date.now();
 
   try {
     log.info('Worker starting render', {composition, codec, outputFormat, outputPath});
 
+    stagedCovers = await coverCache.prepare(composition, inputProps, signal, log);
+    inputProps = stagedCovers.props;
     log.info('Ensuring browser is available...');
     await ensureBrowser();
     signal.throwIfAborted();
@@ -406,7 +410,7 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
       };
     }
 
-    if (isStill) await renderStill({cancelSignal,serveUrl,composition:selectedComposition,inputProps,frame:isEmpPng ? 0 : 25,imageFormat:isEmpPng ? 'png' : 'jpeg',...(isEmpPng ? {} : {jpegQuality:100}),output:outputPath});
+    if (isStill) await renderStill({onBrowserLog:renderOptions.onBrowserLog,cancelSignal,serveUrl,composition:selectedComposition,inputProps,frame:isEmpPng ? 0 : 25,imageFormat:isEmpPng ? 'png' : 'jpeg',...(isEmpPng ? {} : {jpegQuality:100}),output:outputPath});
     else if (composition === 'emp-v1') await renderEmpMedia(renderOptions,signal);
     else await renderMedia(renderOptions);
 
@@ -456,6 +460,7 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
       error: error?.message || 'Unknown render error',
     };
   } finally {
+    stagedCovers?.release();
     if (interval) clearInterval(interval);
   }
 }
@@ -652,7 +657,7 @@ app.post('/render', async (req, res) => {
 
 app.post('/render-still', async (req, res) => {
   const requestedAt = new Date().toISOString();
-  const {composition, inputProps = {}, jobId: rawJobId} = req.body;
+  const {composition, inputProps: originalProps = {}, jobId: rawJobId} = req.body;
   const jobId = sanitizeJobId(rawJobId);
   const log = makeLog(jobId);
 
@@ -673,7 +678,10 @@ app.post('/render-still', async (req, res) => {
   const outputPath = path.join(OUTPUT_DIR, filename);
   const startedAt = Date.now();
 
+  let staged;
   try {
+    staged = await coverCache.prepare(composition, originalProps, new AbortController().signal, log);
+    const inputProps = staged.props;
     log.info('Ensuring browser is available...');
     await ensureBrowser();
 
@@ -689,6 +697,9 @@ app.post('/render-still', async (req, res) => {
       serveUrl,
       composition: selectedComposition,
       inputProps,
+      onBrowserLog: (entry) => {
+        if(entry.text?.startsWith('[image-decode] ')) log.info('Image decode diagnostic', entry.text);
+      },
       output: outputPath,
     });
 
@@ -707,6 +718,8 @@ app.post('/render-still', async (req, res) => {
       message: error?.message || 'Unknown render-still error',
       type: error?.constructor?.name || typeof error,
     });
+  } finally {
+    staged?.release();
   }
 });
 

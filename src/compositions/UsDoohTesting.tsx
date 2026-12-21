@@ -1,10 +1,11 @@
+import {setImageDecodeDiagnosticFrame} from '../imageDecodeDiagnostics';
 import {withCjk} from "../CjkTypography";
 import {readCrop, type Cover} from "../MediaFrame";
 import {readTheme} from '../templateTheme';
 import { StreetSocial } from "./StreetSocial";
 import { ArtistLAStatic } from "./ArtistLAStatic";
 import React from "react";
-import { AbsoluteFill, Composition } from "remotion";
+import { AbsoluteFill, Composition, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from "remotion";
 import {
   ArtistSunsetLA,
   ArtistSunsetLAInSitu,
@@ -99,6 +100,8 @@ const Scene: React.FC<{ family: Family; input: Input }> = ({
   family,
   input,
 }) => {
+  const diagnosticFrame=useCurrentFrame(), diagnosticFps=useVideoConfig().fps;
+  if(getRemotionEnvironment().isRendering)setImageDecodeDiagnosticFrame(diagnosticFrame,diagnosticFps);
   const output = resolveDoohOutput(family, input);
   const props = resolveDoohProps(family, input);
   if (input.outputVariant === "static") return <ArtistLAStatic {...props} />;

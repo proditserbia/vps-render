@@ -1,3 +1,4 @@
+import {setImageDecodeDiagnosticFrame} from '../imageDecodeDiagnostics';
 import {hasCjk} from "../cjkText";
 import {useCjkTypography,withCjk} from "../CjkTypography";
 import {empVideoKey} from './empVideoSource';
@@ -11,6 +12,7 @@ import {
   Img,
   Sequence,
   staticFile,
+  getRemotionEnvironment,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -268,6 +270,7 @@ const CopyBlock: React.FC<{
 export const ArtistEMP: React.FC<EmpInput> = (input) => {
   const f = useCurrentFrame(),
     { fps } = useVideoConfig();
+  if (getRemotionEnvironment().isRendering) setImageDecodeDiagnosticFrame(f, fps);
   const copy = resolveEmp(input),
     variant = (input.outputVariant ?? "landscape-15") as Variant;
   const socialImage=variant.startsWith('social-') && input.featuredArtistImageSocial!==undefined;

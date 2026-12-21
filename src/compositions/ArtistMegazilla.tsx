@@ -471,8 +471,6 @@ export const MegazillaInSitu: React.FC<ArtistLAProps> = (props) => {
   );
 };
 export const MegazillaSocial: React.FC<ArtistLAProps> = (props) => {
-  const diagnosticFrame=useCurrentFrame(),diagnosticFps=useVideoConfig().fps;
-  if(getRemotionEnvironment().isRendering)setImageDecodeDiagnosticFrame(diagnosticFrame,diagnosticFps);
   const index = Math.min(
     449,
     Math.round((useCurrentFrame() * 30) / useVideoConfig().fps),
@@ -540,6 +538,8 @@ export const megazillaOutputs: Record<
   ),
 };
 const AppScene: React.FC<Input> = (input) => {
+  const diagnosticFrame=useCurrentFrame(), diagnosticFps=useVideoConfig().fps;
+  if(getRemotionEnvironment().isRendering)setImageDecodeDiagnosticFrame(diagnosticFrame,diagnosticFps);
   const props = resolveDoohProps("ny", input),
     variant = String(input.outputVariant);
   if (!Object.hasOwn(megazillaOutputs, variant))

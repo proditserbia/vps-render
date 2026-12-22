@@ -28,6 +28,35 @@ function isUpload(url) {
   );
 }
 
+// Read the cropped YouTube lettering area once per EMP image, before any
+// text protection is drawn. Do not decode high-resolution photos per frame.
+async function empLogoTone(file, { x, y, zoom }, vertical) {
+  const {data,info} = await require('sharp')(file)
+    .autoOrient().resize(384,384,{fit:'inside',withoutEnlargement:true})
+    .ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const {width:w,height:h} = info;
+  const [vw,vh,left,top,right,bottom] = vertical
+    ? [1080,1920,253,379,500,457] : [1920,1080,1440,185,1720,273];
+  const scale = Math.max(vw/w,vh/h)*zoom;
+  let dark = 0, bright = 0, total = 0;
+  for (let j=0;j<10;j++) for (let i=0;i<24;i++) {
+    const u=left+(right-left)*(i+.5)/24, v=top+(bottom-top)*(j+.5)/10;
+    const sx=Math.min(w-1,Math.max(0,Math.floor(w*x+(u-x*vw)/scale)));
+    const sy=Math.min(h-1,Math.max(0,Math.floor(h*y+(v-y*vh)/scale)));
+    const k=4*(sy*w+sx);
+    if (data[k+3]<192) continue;
+    const luma=.2126*data[k]+.7152*data[k+1]+.0722*data[k+2];
+    if (luma<115) dark++;
+    if (luma>155) bright++;
+    total++;
+  }
+  if (total<120) return undefined;
+  // Keep the chosen theme for midtones. A mixed background needs the
+  // protective dark backing and white lettering when hair crosses the logo.
+  if (dark/total>=.35) return 'white';
+  return bright/total>=.65 ? 'black' : undefined;
+}
+
 async function validate(file, signal) {
   const handle = await fsp.open(file);
   const head = Buffer.alloc(32);
@@ -298,6 +327,15 @@ function createCoverCache({
           } catch (error) {
             signal.throwIfAborted();
             report({ event: 'optimization-fallback', reason: error.code || error.name });
+          }
+        }
+        if (composition === 'emp-v1' && settings) {
+          try {
+            const tone = await empLogoTone(result.file, settings, variant.startsWith('social'));
+            if (tone) slot._empLogo = tone;
+          } catch {
+            signal.throwIfAborted();
+            report({event:'logo-contrast-fallback'});
           }
         }
         routes.set(route, served);

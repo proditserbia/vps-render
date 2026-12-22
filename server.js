@@ -391,9 +391,8 @@ async function executeRenderJob({jobId, composition, inputProps, outputFormat, c
     if (isUsDooh) {
       const nativeLA = composition === 'us-dooh-la-test-v1' && inputProps.outputVariant === 'motion';
       Object.assign(renderOptions, {
-        videoBitrate: nativeLA ? '40M' : '15M',
-        maxRate: nativeLA ? '40M' : '15M',
-        bufferSize: nativeLA ? '80M' : '30M',
+        videoBitrate: nativeLA ? '35M' : '15M',
+        ...(nativeLA ? {encodingMaxRate: '40M', encodingBufferSize: '80M'} : {maxRate: '15M', bufferSize: '30M'}),
         pixelFormat: 'yuv420p', colorSpace: 'bt709', muted: inputProps.outputVariant !== 'social',
         concurrency: 1, scale: 1,
       });

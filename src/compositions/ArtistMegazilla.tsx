@@ -6,7 +6,7 @@ import {useCopyLayout} from "../copyLayout";
 import {nyCopySpacing} from './nyCopySpacing';
 import {templateTheme} from '../templateTheme';
 import {MediaImage} from "../MediaFrame";
-import {framedMediaProjection} from '../mediaProjection';
+import {framedMediaProjection, inverse3} from '../mediaProjection';
 import {DoohVideo} from "../DoohVideo";
 import megazillaLogoEntry from "./megazilla-logo-entry.json";
 import { FittedDoohSvgText } from "../FittedDoohText";
@@ -65,6 +65,31 @@ export const megaPanels = [
   { id: "bottomcenter-panel05", width: 4840, height: 1198, x: 4056, y: 1666 },
 ];
 const Fonts = () => <DoohFonts prefix="Mega" />;
+// The outgoing AE plane passes close to the camera. Keep its silhouette,
+// but limit magnification across the photo by bounding the depth gradient.
+// Coordinates are in the shared 8248 x 2864 scene, before splitting panels.
+function outgoingPhotoTexture(tracked: number[], frame: number, width: number, height: number, coverage: number[][]) {
+  const left = Math.min(...coverage.map(p => p[0]));
+  const depth = 0.00004;
+  const t = Math.min(1, (frame - 230) / 42);
+  const scale = Math.max(8248 / (1 + depth * 8248) / width, 2864 / height) * (1 + 0.26 * t * t);
+  // Inverse projection around the middle of the moving image. The far edge
+  // can grow by at most 33% relative to the near edge, even at the flip.
+  const w = 1 - left * depth;
+  const stable = [
+    1 / scale, 0, -left / scale,
+    height / 2 * depth, 1 / scale, height / 2 * w - 1432 / scale,
+    depth, 0, w,
+  ];
+  if (frame >= 246) return inverse3(stable);
+  // Blend in screen space, matching depth at the same point on both planes.
+  const original = inverse3(tracked);
+  const centerDepth = (m: number[]) => m[6] * 4124 + m[7] * 1432 + m[8];
+  const ratio = centerDepth(stable) / centerDepth(original);
+  const u = (frame - 230) / 16;
+  const blend = u * u * (3 - 2 * u);
+  return inverse3(stable.map((v, i) => blend * v + (1 - blend) * ratio * original[i]));
+}
 function pose(e: Element, f: number) {
   const r = rowAt(e.id === "videoLogo" ? megazillaLogoEntry : e.rows, f),
     corners = [r.slice(0, 2), r.slice(2, 4), r.slice(4, 6), r.slice(6, 8)];
@@ -84,20 +109,27 @@ function pose(e: Element, f: number) {
   h[2] += h[1] * offset; h[5] += h[4] * offset; h[8] += h[7] * offset;
   const centerW = h[6] * e.rect[2] / 2 + h[7] * e.rect[3] / 2 + h[8];
   const outgoingPhoto = e.id === "photo" || e.id === "photoMask";
-  if (outgoingPhoto) h = photoProjection(e.rect, e.rows, f);
+  // The leading (right) edge reaches the screen before the centre crosses
+  // the camera. Orient both planes by that edge and clip at w=0.
+  const enteringVideo = (e.id === 'video' || e.id === 'videoMask') && f >= 246 && f < 260;
+  if (enteringVideo) {
+    if (h[6] * e.rect[2] + h[8] < 0) h = h.map(value => -value);
+  } else if (outgoingPhoto) h = photoProjection(e.rect, e.rows, f);
   else if (!photoButton && centerW < 0) h = h.map(value => -value);
   const determinant = h[0]*(h[4]*h[8]-h[5]*h[7])-h[1]*(h[3]*h[8]-h[5]*h[6])+h[2]*(h[3]*h[7]-h[4]*h[6]);
   const w = h[6]*e.rect[2]/2+h[7]*e.rect[3]/2+h[8];
-  const frontFacing = Number.isFinite(determinant) && (outgoingPhoto || photoButton || (Math.abs(w)>0.0001 && determinant / (w*w*w)>0));
-  return { corners, opacity: r[8], h, frontFacing };
+  const frontFacing = Number.isFinite(determinant) && (outgoingPhoto || photoButton || enteringVideo || (Math.abs(w)>0.0001 && determinant / (w*w*w)>0));
+  return { corners, opacity: enteringVideo ? 1 : r[8], h, frontFacing };
 }
 function maskAt(id: string, f: number) {
   const e = elements.find((x) => x.id === id)!;
   const { corners, h, frontFacing } = pose(e, f);
   if (!frontFacing) return "polygon(0 0,0 0,0 0)";
   const ws = [h[8], h[6]*e.rect[2]+h[8], h[7]*e.rect[3]+h[8], h[6]*e.rect[2]+h[7]*e.rect[3]+h[8]];
-  if (ws.some(w => w <= 0.0001)) {
-    const polygon = visiblePolygon(h,e.rect[2],e.rect[3]);
+  // The reference has a 52 px radius in the 1920 x 1080 video plane.
+  // Round before projection so clipped screen edges stay straight.
+  if (id === "videoMask" || ws.some(w => w <= 0.0001)) {
+    const polygon = visiblePolygon(h,e.rect[2],e.rect[3],id === "videoMask" ? 52 : 0);
     return polygon.length >= 3 ? 'polygon('+polygon.map(p=>p[0]+'px '+p[1]+'px').join(',')+')' : 'polygon(0 0,0 0,0 0)';
   }
   const pts = [corners[0], corners[1], corners[3], corners[2]];
@@ -170,7 +202,10 @@ const Tracked: React.FC<{
   const imageCrop=props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
   const mediaCrop=e.kind==='video' && props.featuredVideo ? props.videoCrop : imageCrop;
   const coverage=mask ? visiblePolygon(pose(mask,frame).h,mask.rect[2],mask.rect[3]) : undefined;
-  const mediaMotion = media ? framedMediaProjection(h,pose(e,restFrame).h,width,height,visibleWidth,visibleHeight,mediaCrop,coverage) : h;
+  const trackedMotion = media ? framedMediaProjection(h,pose(e,restFrame).h,width,height,visibleWidth,visibleHeight,mediaCrop,coverage) : h;
+  const mediaMotion = e.id === 'photo' && frame > 230 && frame < 274 && coverage?.length
+    ? outgoingPhotoTexture(trackedMotion, frame, width, height, coverage)
+    : trackedMotion;
   const style: React.CSSProperties = {
     ...plane,
     width,
@@ -188,10 +223,13 @@ const Tracked: React.FC<{
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
       />
     );
-  else if (e.kind === "video")
+  else if (e.kind === "video") {
+    // Hold the first frame on the newly exposed sliver, keeping the original
+    // video and cover clocks from frame 247 onward at both 30 and 60 fps.
+    const start = Math.round((Math.min(frame, 247) / 60) * fps);
     child = (
-      <Sequence from={Math.round((247 / 60) * fps)} layout="none">
-        <DoohVideo showBottomScrim={props.showBottomScrim} crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={Math.round((247/60)*fps)}
+      <Sequence from={start} layout="none">
+        <DoohVideo showBottomScrim={props.showBottomScrim} crop={props.featuredVideo ? props.videoCrop : props.imageCrop} fallbackImage={props.featuredArtistImage} covers={props.coverArt} clockOffsetFrames={start}
           videoStartMs={props.videoStartMs}
           src={props.featuredVideo ? asset(props.featuredVideo) : ""}
           muted
@@ -199,6 +237,7 @@ const Tracked: React.FC<{
         />
       </Sequence>
     );
+  }
   else if (e.kind === "asset")
     child = (
       <Img
@@ -277,6 +316,7 @@ const Tracked: React.FC<{
 const Progress: React.FC<{ id: string; frame: number }> = ({ id, frame }) => {
   const e = elements.find((x) => x.id === id)!;
   const { h, frontFacing } = pose(e, frame);
+  const gradientId = 'mega-progress-' + React.useId().replace(/:/g, '');
   if (!frontFacing) return null;
   const w = e.rect[2],
     ht = e.rect[3];
@@ -287,6 +327,17 @@ const Progress: React.FC<{ id: string; frame: number }> = ({ id, frame }) => {
   return (
     <div style={{ ...plane, width: w, height: ht, transform: matrix(h) }}>
       <svg width={w} height={ht}>
+        <defs>
+          {/* Anchor the ramp on the full card, before clipping to Panel 05. */}
+          <linearGradient id={gradientId} gradientUnits="userSpaceOnUse"
+            x1={0} y1={y} x2={w * progress} y2={y}>
+            <stop offset="0%" stopColor="#ff0033" />
+            <stop offset="35%" stopColor="#ff0f57" />
+            <stop offset="60%" stopColor="#ff1c79" />
+            <stop offset="80%" stopColor="#ff248a" />
+            <stop offset="94%" stopColor="#ff2791" />
+          </linearGradient>
+        </defs>
         <path
           // Extend the track to the media edge; the outer rounded mask clips it.
           d={`M${w * start} ${y} H${w}`}
@@ -295,10 +346,10 @@ const Progress: React.FC<{ id: string; frame: number }> = ({ id, frame }) => {
         />
         <path
           d={`M${w * start} ${y} H${w * progress}`}
-          stroke="#ff0060"
+          stroke={`url(#${gradientId})`}
           strokeWidth={14}
         />
-        <circle cx={w * progress} cy={y} r={20} fill="#ff0060" />
+        <circle cx={w * progress} cy={y} r={20} fill="#ff0033" />
       </svg>
     </div>
   );
@@ -328,7 +379,7 @@ export const MegazillaCenter: React.FC<
       }}
     >
       <Fonts />
-      {f >= 247 && (
+      {f >= 246 && (
         <div
           style={{
             ...plane,

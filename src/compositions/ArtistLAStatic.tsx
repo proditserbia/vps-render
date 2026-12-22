@@ -13,6 +13,77 @@ import {
 } from "remotion";
 import type { ArtistLAProps } from "./ArtistSunsetLA";
 
+export const laDefaultTitleColor = "#466173";
+
+// Shared static artwork and opening motion coordinates in the 1360 x 894 viewport.
+export const LAOpeningControls: React.FC<{
+  shift: number;
+  frame?: number;
+  overscan?: number;
+}> = ({shift, frame, overscan = 0}) => {
+  // Align with the still at 2s and retain the original 1.1% per second travel.
+  const head = 680 + ((frame ?? 120) - 120) / 60 * 1205 * 0.011;
+  return (
+    <>
+      <Img
+        src={doohStaticAsset("assets/la-sunset/like.png")}
+        style={{
+          position: "absolute",
+          left: 45+shift,
+          top: 732,
+          width: 172,
+          height: 76,
+        }}
+      />
+      <Img
+        src={doohStaticAsset("assets/la-sunset/subscribe.png")}
+        style={{
+          position: "absolute",
+          left: 245+shift,
+          top: 732,
+          width: 207,
+          height: 76,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: -overscan,
+          top: 846,
+          width: 1288 + overscan,
+          height: 8,
+          background: "#999",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: -overscan,
+          top: 846,
+          width: head + overscan,
+          height: 8,
+          // Static reserves pink for the last fifth. Motion reveals a longer
+          // ramp as the photo rotates and exposes its hidden left edge.
+          background: frame === undefined
+            ? "linear-gradient(90deg, #ff0033 80%, #ff2691 100%)"
+            : `linear-gradient(90deg, #ff0033 ${overscan - 380}px, #ff0d53 ${overscan}px, #ff1c76 ${overscan + head * .42}px, #ff2691 ${overscan + head * .85}px)`,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: head - 22,
+          top: 828,
+          width: 44,
+          height: 44,
+          borderRadius: "50%",
+          background: "#ff0033",
+        }}
+      />
+    </>
+  );
+};
+
 /** Dedicated still layout measured from the supplied LA delivery JPG.
  * The reviewed motion's frame 25 is mid-entry and must not be mislabeled a settled still.
  */
@@ -39,57 +110,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           borderBottomRightRadius: 80,
         }}
       />
-      <Img
-        src={doohStaticAsset("assets/la-sunset/like.png")}
-        style={{
-          position: "absolute",
-          left: 45+shift,
-          top: 732,
-          width: 172,
-          height: 76,
-        }}
-      />
-      <Img
-        src={doohStaticAsset("assets/la-sunset/subscribe.png")}
-        style={{
-          position: "absolute",
-          left: 245+shift,
-          top: 732,
-          width: 207,
-          height: 76,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 846,
-          width: 1288,
-          height: 8,
-          background: "#999",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 846,
-          width: 680,
-          height: 8,
-          background: "#ff0033",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 658,
-          top: 828,
-          width: 44,
-          height: 44,
-          borderRadius: "50%",
-          background: "#ff0033",
-        }}
-      />
+      <LAOpeningControls shift={shift} />
       </div>
       <div
         style={{
@@ -117,7 +138,7 @@ export const ArtistLAStatic: React.FC<ArtistLAProps> = (props) => {
           lineHeight: layout.titleLeading,
           transform: 'scaleX(1.1)', transformOrigin:'top left',
           whiteSpace: "pre",
-          color: props.songTitleColor ?? "#466173",
+          color: props.songTitleColor ?? laDefaultTitleColor,
         }}
       >
         {layout.title}

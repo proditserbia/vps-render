@@ -176,14 +176,28 @@ export function empArtistGap(locale:string, vertical:boolean, cjk:boolean, size:
   return 16;
 }
 
-function empMediaScrim(vertical:boolean, whiteLogo:boolean) {
-  if (!whiteLogo) return 'none';
-  const rgb = '0,0,0';
-  // The vertical wordmark starts at y=376 on a 1920px plane.
-  if (vertical) return `linear-gradient(180deg, transparent 4%, rgba(${rgb},.50) 18%, rgba(${rgb},.50) 24%, rgba(${rgb},.42) 30%, rgba(${rgb},.42) 60%, transparent 80%)`;
-  // Keep the left copy gradient unchanged, fading the logo backing before the subject.
-  return `radial-gradient(ellipse 740px 530px at 94% 2%, rgba(${rgb},.58), rgba(${rgb},.53) 54%, rgba(${rgb},.20) 77%, rgba(${rgb},.04) 92%, transparent 100%),
-    linear-gradient(90deg,rgba(${rgb},.42),rgba(${rgb},.28) 48%,transparent 82%)`;
+// Keep the copy's readability layer separate from the wordmark's backing.
+function empMediaScrim(vertical:boolean, whiteLogo:boolean, whiteCopy:boolean) {
+  if (!whiteLogo && !whiteCopy) return 'none';
+  if (vertical) {
+    if (!whiteLogo) return 'linear-gradient(180deg,transparent 23.8%,rgba(0,0,0,.42) 27%,rgba(0,0,0,.42) 60%,transparent 80%)';
+    if (!whiteCopy) return 'radial-gradient(ellipse 290px 145px at 366px 418px,rgba(0,0,0,.25) 35%,transparent 100%)';
+    return 'linear-gradient(180deg, transparent 4%, rgba(0,0,0,.50) 18%, rgba(0,0,0,.50) 24%, rgba(0,0,0,.42) 30%, rgba(0,0,0,.42) 60%, transparent 80%)';
+  }
+  return [
+    whiteLogo && 'radial-gradient(ellipse 740px 530px at 94% 2%, rgba(0,0,0,.58), rgba(0,0,0,.53) 54%, rgba(0,0,0,.20) 77%, rgba(0,0,0,.04) 92%, transparent 100%)',
+    whiteCopy && 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.28) 48%,transparent 82%)',
+  ].filter(Boolean).join(',');
+}
+
+function empCoverLogo(slot:unknown,covers:Cover[]|undefined,ms:number) {
+  // Switch at the midpoint of the same crossfade used by MediaImage.
+  const active=covers?.reduce((chosen,c,i,list)=>{
+    const delay=i===0?0:Math.min(250,(c.startMs-list[i-1].startMs)/4,
+      list[i+1]?(list[i+1].startMs-c.startMs)/4:250);
+    return ms>=c.startMs+delay?c:chosen;
+  },undefined as Cover|undefined);
+  return ((active??slot) as {_empLogo?:string}|undefined)?._empLogo;
 }
 
 const CopyBlock: React.FC<{
@@ -322,6 +336,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
       </AbsoluteFill>
     );
   }
+  const coverLogo=empCoverLogo(imageSlot,covers,f*1000/fps);
   const scene = geometry[variant as keyof typeof geometry];
   const vertical = variant.startsWith("social"),
     short = variant.endsWith("-10");
@@ -350,6 +365,9 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
         if (!h.every(Number.isFinite) || det <= 0) return null;
         const video = plane.kind === "video",
           bookend = plane.kind === "bookend";
+        // Never switch tone on individual PMV frames.
+        const tone = video && copy.featuredVideo ? undefined : coverLogo;
+        const whiteLogo = tone ? tone==='white' : copy.colorMode==='dark';
         return (
           <div
             key={index}
@@ -404,7 +422,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                 <AbsoluteFill
                   style={{
                     // Localized scrim travels with the media plane and remains beneath copy.
-                    background: empMediaScrim(vertical, video || copy.colorMode==='dark'),
+                    background: empMediaScrim(vertical, whiteLogo, video || copy.colorMode==='dark'),
                     pointerEvents:'none',
                   }}
                 />
@@ -412,7 +430,7 @@ export const ArtistEMP: React.FC<EmpInput> = (input) => {
                   x={vertical ? 120 : 1290}
                   y={vertical ? 376 : 182}
                   width={vertical ? 380 : 430}
-                  color={video ? copy.videoTextColor : copy.textColor}
+                  color={whiteLogo ? '#FFFFFF' : '#212121'}
                 />
                 <CopyBlock
                   copy={copy}

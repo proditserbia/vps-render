@@ -41,8 +41,16 @@ export function mapped(h: number[], [x, y]: Point) {
 
 /** Clip in homogeneous space before dividing by w. A rotating plane may cross
  * the camera: connecting its four already-projected corners creates bow ties. */
-export function visiblePolygon(h: number[], width: number, height: number) {
-  let points = [[0,0],[width,0],[width,height],[0,height]].map(([x,y]) => [h[0]*x+h[1]*y+h[2],h[3]*x+h[4]*y+h[5],h[6]*x+h[7]*y+h[8]]);
+export function visiblePolygon(h: number[], width: number, height: number, radius = 0) {
+  const r = Math.min(radius, width / 2, height / 2);
+  const outline = r > 0
+    ? [[r,r],[width-r,r],[width-r,height-r],[r,height-r]].flatMap(([cx,cy],corner) =>
+        Array.from({length:17}, (_,i) => {
+          const angle = (corner + 2 + i / 16) * Math.PI / 2;
+          return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+        }))
+    : [[0,0],[width,0],[width,height],[0,height]];
+  let points = outline.map(([x,y]) => [h[0]*x+h[1]*y+h[2],h[3]*x+h[4]*y+h[5],h[6]*x+h[7]*y+h[8]]);
   const clip = (input: number[][], distance: (p: number[]) => number) => {
     const output: number[][] = [];
     input.forEach((b,i) => {

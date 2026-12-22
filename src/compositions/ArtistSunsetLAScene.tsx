@@ -1,6 +1,7 @@
+import {LAOpeningControls, laDefaultTitleColor} from "./ArtistLAStatic";
 import {settledCopyMotion} from './copyMotion';
-import {MediaImage} from "../MediaFrame";
-import {framedMediaProjection, relativeMediaProjection} from '../mediaProjection';
+import {BottomScrim, MediaImage} from "../MediaFrame";
+import {framedMediaProjection, multiply3, relativeMediaProjection} from '../mediaProjection';
 import {useCjkTypography} from '../CjkTypography';
 import {laCopySpacing} from './laCopySpacing';
 import {useCopyLayout} from "../copyLayout";
@@ -107,64 +108,35 @@ const photoMotion: Track = photoRefined.map((row) => [
 
 // The tracked plane includes hidden overscan on its left and top edges.
 const settledPhoto = sample(photoMotion, 120);
-const UI: React.FC<{ frame: number; photo?: boolean; leftShift?:boolean }> = ({ frame, photo, leftShift }) => {
-  const progress = photo
-    ? 56 + (frame / 60) * 1.1
-    : 47.6 + (frame / 60 - 5.8) * 1.6;
+// The video stage uses its own tracked progress bar.
+const VideoButtons = () => {
   return (
     <div
       style={{
         position: "absolute",
-        left: photo ? 310+(leftShift?280:0) : 55,
-        right: photo ? 100 : 95,
-        bottom: photo ? 85 : 115,
+        left: 55,
+        right: 95,
+        bottom: 115,
       }}
     >
       <div
         style={{
           display: "flex",
-          justifyContent: photo ? "flex-start" : "flex-end",
+          justifyContent: "flex-end",
           gap: 20,
           marginBottom: 22,
         }}
       >
         <Img
           src={doohStaticAsset("assets/la-sunset/like.png")}
-          style={{ height: photo ? 66 : 98 }}
+          style={{ height: 98 }}
         />
         <Img
           src={doohStaticAsset("assets/la-sunset/subscribe.png")}
-          style={{ height: photo ? 66 : 98 }}
+          style={{ height: 98 }}
         />
       </div>
-      <div
-        style={{
-          height: 14,
-          background: "#ffffff33",
-          position: "relative",
-          opacity: photo ? 1 : 0,
-        }}
-      >
-        <div
-          style={{
-            height: 14,
-            width: `${progress}%`,
-            background: "linear-gradient(90deg, #ff0033 0%, #ff2a9b 100%)",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: `${progress}%`,
-            top: -10,
-            width: 34,
-            height: 34,
-            marginLeft: -17,
-            borderRadius: "50%",
-            background: "#ff0033",
-          }}
-        />
-      </div>
+      <div style={{height: 14}} />
     </div>
   );
 };
@@ -183,6 +155,27 @@ const TextPlane: React.FC<{
     : matrix(settledCopyMotion(track,frame,settle));
   return <div style={{ ...plane, transform }}>{children}</div>;
 };
+
+// The measured copy track ends before the photo finishes turning. In screen
+// space, a projected vertical edge is a straight line x = offset + slope*y.
+// Match both ends of that edge so the lower pill clears it as well as the name.
+function exitCopyTransform(frame:number, cover:number[], cardWidth:number, leftShift:boolean) {
+  if (frame <= 228 || frame >= 264) return undefined;
+  const shift = leftShift ? 230 : 0;
+  const edge = (h:number[], x:number) => {
+    const a=h[0]*x+h[2], b=h[3]*x+h[5], w=h[6]*x+h[8];
+    const d=h[4]*w-h[7]*b;
+    return [(a*h[4]-h[1]*b)/d, (h[1]*w-h[7]*a)/d];
+  };
+  // The photo's left shift is applied outside its perspective transform.
+  const [photoX, photoSlope] = edge(cover,cardWidth);
+  const [copyX, copySlope] = edge(settledCopyMotion(measured.artist,frame,false),1407-shift);
+  const t = interpolate(frame,[228,250],[0,1],clamp);
+  const mix = t*t*(3-2*t);
+  const gap = interpolate(frame,[240,263],[47,62],clamp);
+  const dx = (photoX-shift+gap-copyX)*mix;
+  return `matrix(1,0,${(photoSlope-copySlope)*mix},1,${dx},0)`;
+}
 
 const Copy: React.FC<{
   props: ArtistLAProps;
@@ -251,7 +244,7 @@ const Copy: React.FC<{
             top: top + (layout.artistHeight + layout.gap) * scale,
             fontFamily: "LABold, var(--cjk-bold, sans-serif)",
             fontSize: 160,
-            color: video ? "white" : (props.songTitleColor ?? "#142467"),
+            color: video ? "white" : (props.songTitleColor ?? laDefaultTitleColor),
             opacity: interpolate(
               frame,
               video ? [338, 342] : [40, 44],
@@ -298,8 +291,30 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
   const frame = (useCurrentFrame() * 60) / fps;
   // The measured footage track includes the original demo video's crop.
   // Frame new media in the settled visible player, then apply only its AE motion.
-  const photoPose = sample(photoMotion, frame);
-  const coverPose = relativeMediaProjection(photoPose, settledPhoto);
+  // Halfway samples in the 30 fps track drift at the vanishing point.
+  // These measured 60 fps screen offsets keep the photo and controls together.
+  const turnOffset = interpolate(frame,
+    [256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272],
+    [0,-2,0,-3,0,-4,0,-8,0,-20,0,25,0,7,0,3,0], clamp);
+  const photoPose = multiply3([1,0,turnOffset,0,1,0,0,0,1], sample(photoMotion, frame));
+
+  // Project the full AE card during the turn. In settled coordinates the
+  // Jai Jai Ram matte spans x=-405..1335, y=-94..890. Ease from the same
+  // 1360x894 crop as Static before the top and left edges enter the shot.
+  const turn = interpolate(frame, [198, 252], [0, 1], clamp);
+  const reveal = turn * turn * (3 - 2 * turn);
+  const cardWidth = 1360 + 380 * reveal;
+  const lift = interpolate(frame, [198, 220], [0, 1], clamp);
+  const topExtension = 94 * lift * lift * (3 - 2 * lift);
+  const cardHeight = 894 + topExtension - 4 * reveal;
+  const coverPose = multiply3(relativeMediaProjection(photoPose, settledPhoto), [
+    1, 0, -405 * reveal,
+    0, 1, -topExtension,
+    0, 0, 1,
+  ]);
+  // Scale uniformly and crop the excess vertically at the selected anchor.
+  const cardScale = Math.max(cardWidth / 1360, cardHeight / 894);
+  const photoCrop = props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
   const footageCrop = props.featuredVideo ? props.videoCrop : props.coverArt?.filter(c=>c.startMs<=frame*1000/60).pop()?.crop ?? props.imageCrop;
   // R2: hold until the measured artist/title exit begins at master frame 198.
   // Use the master timeline so 30 fps InSitu and 60 fps exports stay aligned.
@@ -333,30 +348,40 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
               position: "absolute",
               left: 0,
               top: 0,
-              width: 1360,
-              height: 894,
+              width: cardWidth,
+              height: cardHeight,
               borderBottomRightRadius: 80,
+              borderTopLeftRadius: 52 * reveal,
+              borderBottomLeftRadius: 52 * reveal,
+              borderTopRightRadius: 52 * reveal,
               overflow: "hidden",
               transformOrigin: "0 0",
               transform: matrix(coverPose),
             }}
           >
-            <MediaImage showBottomScrim={props.showBottomScrim}
+            <MediaImage
               crop={props.imageCrop} covers={props.coverArt} src={props.featuredArtistImage}
               style={{
                 position: "absolute",
                 width: 1360,
                 height: 894,
-                left: 0,
-                top: 0,
+                left: (cardWidth - 1360 * cardScale) * (photoCrop?.x ?? 0.5),
+                top: (cardHeight - 894 * cardScale) * (photoCrop?.y ?? 1/3),
+                transformOrigin: "0 0",
+                transform: "scale(" + cardScale + ")",
                 objectFit: "cover",
               }}
             />
-          </div>
-          <div style={{...plane,width:1615,height:975,transform:matrix(photoPose),overflow:'hidden',borderRadius:52}}>
-            <UI frame={frame} photo leftShift={fitted.leftShift} />
+            {props.showBottomScrim && <BottomScrim/>}
+            <div style={{...plane, left:405 * reveal, top:topExtension - 4 * reveal}}>
+              <LAOpeningControls shift={fitted.leftShift ? 230 : 0} frame={frame} overscan={405 * reveal} />
+            </div>
           </div></div>
-          {frame < 264 && <Copy props={props} frame={frame} fitted={fitted} />}
+          {frame < 264 && (
+            <div style={{...plane,transform:exitCopyTransform(frame,coverPose,cardWidth,fitted.leftShift)}}>
+              <Copy props={props} frame={frame} fitted={fitted} />
+            </div>
+          )}
           {frame < 250 && (
             <Img
               src={doohStaticAsset(`assets/la-sunset/logo-${theme.dark?'white':'black'}.png`)}
@@ -410,7 +435,7 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
                 overflow: "hidden",
               }}
             >
-              <UI frame={frame} />
+              <VideoButtons />
             </div>
           </div>
           <div style={{ ...plane, transform: matrix(finalLogoH) }}>
@@ -435,7 +460,8 @@ export const ArtistSunsetLAScene: React.FC<ArtistLAProps> = (props) => {
                   y2={dotY}
                 >
                   <stop offset="0%" stopColor="#ff0033" />
-                  <stop offset="100%" stopColor="#ff2a9b" />
+                  <stop offset="44%" stopColor="#ff176e" />
+                  <stop offset="85%" stopColor="#ff2691" />
                 </linearGradient>
               </defs>
               <line

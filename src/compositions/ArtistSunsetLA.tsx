@@ -32,17 +32,15 @@ export const ArtistSunsetLAInSitu: React.FC<
   ArtistLAProps & { children?: React.ReactNode; staticWide?: boolean }
 > = (props) => (
   <AbsoluteFill style={{ background: "#111", overflow:'hidden' }}>
-    <div style={{position:'absolute',width:1920,height:1080,transformOrigin:'0 0',transform:props.staticWide ? `matrix(${1800/2557.44},0,0,${1800/2557.44},${325.38*1800/2557.44},${219.68*1800/2557.44})` : undefined}}>
+    {/* The static plate is already 1800 x 1200. Keep its edges on whole
+        pixels and apply the fractional AE transform only to the billboard. */}
     <Img
       src={doohStaticAsset(props.background)}
-      style={{
-        position: "absolute",
-        width: 2557.44,
-        height: 1704.96,
-        left: -325.38,
-        top: -219.68,
-      }}
+      style={props.staticWide
+        ? {position: "absolute", inset: 0, width: "100%", height: "100%"}
+        : {position: "absolute", width: 2557.44, height: 1704.96, left: -325.38, top: -219.68}}
     />
+    <div style={{position:'absolute',width:1920,height:1080,transformOrigin:'0 0',transform:props.staticWide ? `matrix(${1800/2557.44},0,0,${1800/2557.44},${325.38*1800/2557.44},${219.68*1800/2557.44})` : undefined}}>
     {/* AE Corner Pin followed by layer anchor (1152,468), scale 20%, rotation 3 degrees, position (54,-192), and parent scale 111% at (960,544). */}
     <div
       style={{

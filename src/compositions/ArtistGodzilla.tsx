@@ -240,6 +240,16 @@ const Bar: React.FC<{
 );
 };
 
+function artistCredits(props: ArtistGodzillaProps) {
+  // Keep complete credits together throughout Panels 03 and 04, including the hold.
+  // Preserve explicit breaks and leave the shared fitter in charge of sizing.
+  const credits = props.artistName.split(/,\s+/);
+  const separateCredits = !/[\r\n]/.test(props.artistName)
+    && credits.length >= 3 && credits.length + props.songTitle.split(/\r?\n/).length <= 6
+    && credits.every(name => /\p{Script=Latin}/u.test(name));
+  return separateCredits ? credits.join(",\n") : props.artistName;
+}
+
 const MovingCopy: React.FC<{
   data: SceneData;
   frame: number;
@@ -254,18 +264,21 @@ const MovingCopy: React.FC<{
     titleSize = 182 * factor;
   // Keep over-video copy inside Panel 02, well before the physical 02/03 seam.
   const copyWidth=video?720:Math.max(1,data.width-baseX-47);
-  const layout = nyCopySpacing(useCopyLayout(props.artistName, props.songTitle, "Godz", copyWidth, video?420:480, Math.min(artistSize,titleSize)));
+  const panel04 = kind === "side" && data.width <= 1100;
+  const artistCopy = opening || panel04 ? artistCredits(props) : props.artistName;
+  const layout = nyCopySpacing(useCopyLayout(artistCopy, props.songTitle, "Godz", copyWidth, video?420:480, Math.min(artistSize,titleSize)));
   const x=baseX-(opening&&layout.leftShift?300:0),theme=templateTheme(props);
   const tracks = [
     video ? data.videoArtist : data.artist,
     video ? data.videoTitle : data.title,
     video ? data.videoPill : data.pill,
   ];
+  const panel01 = kind === "side" && data.width > 1100;
   const starts = opening
-    ? [13, 24, 36]
+    ? [3, 24, 31]
     : video
       ? [307, 327, 334]
-      : [305, data.width > 1100 ? 344 : 342, 350];
+      : [panel01 ? 303 : 305, data.width > 1100 ? 344 : 342, 350];
   const values = [layout.artist, layout.title, props.pillCopy.replace(/\s+/g,' ')];
   return (
     <>
@@ -278,10 +291,15 @@ const MovingCopy: React.FC<{
         const t = sideFade
           ? (track ?? []).filter((r) => r[0] >= reliableFrom)
           : (track ?? []);
-        if (!opening && !sideFade && t.length && frame < t[0][0]) return null;
+        // Panel 04 enters three frames before the first measured pose.
+        const rightArtist = panel04 && i === 0;
+        const poseFrame = rightArtist && frame < 327 ? frame + 3 : frame;
+        if (!opening && !panel01 && !sideFade && t.length && poseFrame < t[0][0]) return null;
         // The earlier pill fade happens at its settled position, so its old
         // entrance path cannot cross the title while both are visible.
-        let h = sample(t, opening && i === 2 && frame < 60 ? 60 : frame);
+        // Blend directly to the resting pose. Sampling the moving camera here
+        // reintroduced a small tilt and reversed the final upward motion.
+        let h = sample(t, opening && frame < 60 ? 60 : poseFrame);
         if (video) {
           // Align browser glyph bounds with the settled AE plane before applying
           // perspective; a few baseline pixels amplify strongly during entry.
@@ -323,7 +341,7 @@ const MovingCopy: React.FC<{
           h = [...h];
           h[2] += u * 2500;
         }
-        if (!sideFade && !(opening && i === 2) && t.length && frame < t[0][0]) {
+        if (!sideFade && !(opening && i === 2) && t.length && poseFrame < t[0][0]) {
           const progress = interpolate(
             frame,
             [starts[i], t[0][0]],
@@ -331,26 +349,129 @@ const MovingCopy: React.FC<{
             clamp,
           );
           h = [...h];
-          h[2] += (1 - progress) * (opening ? 600 : -850);
+          if (!panel01) h[2] += (1 - progress) * (opening ? 600 : -850);
+        }
+        if (rightArtist && frame < 354) {
+          // Panel 04, 60 fps. Project the whole credit block as one plane.
+          // Each row describes the leading corner, local X/Y scale, top
+          // slope and horizontal depth change per 1000 px in panel space.
+          const [left, y, sx, sy, slope, depth] = sample([
+            [324,851,245,1.44,1.11,-.07,3.6],
+            [325,733,269,.84,.83,-.09,3.24],
+            [326,624,280,.54,.65,-.12,3.08],
+            [327,499,284,.39,.60,-.116,2.68],
+            [328,397,285,.396,.59,-.08,1.62],
+            [329,334,284,.464,.62,-.065,1.26],
+            [330,288,282,.516,.66,-.047,.96],
+            [332,225,271,.64,.74,-.03,.58],
+            [334,185,267,.72,.79,-.018,.38],
+            [336,156,265,.79,.84,-.012,.25],
+            [337,145,264,.815,.86,-.01,.21],
+            [338,135,255,.84,.88,-.008,.18],
+            [340,117,221,.88,.91,-.005,.13],
+            [342,102,184,.91,.94,-.003,.10],
+            [343,96,172,.92,.95,-.002,.09],
+            [344,91,169,.93,.956,0,.08],
+            [346,81,169,.95,.97,0,.06],
+            [348,74,169,.96,.98,0,.04],
+            [349,70,167,.97,.985,0,.035],
+            [350,67,151,.975,.99,0,.03],
+            [351,64,124,.98,.995,0,.025],
+            [352,60,98,.985,1,0,.02],
+            [353,57,78,.99,1,0,.015],
+            [354,54,63,1,1,0,0],
+          ], frame);
+          const k = depth / 1000;
+          const anchorY = 48 + layout.size * .09;
+          const a = sx - left*k, b = slope - y*k;
+          const turn = [a,0,left-a*x,b,sy,y-b*x-sy*anchorY,-k,0,1+k*x];
+          // Hold the reference path until the original track finishes its downward offset.
+          // Match depth at the leading edge before blending back to the
+          // settled track. Never interpolate across opposite camera signs.
+          const w = h[6]*x + h[7]*anchorY + h[8];
+          const u = interpolate(frame, [351,354], [0,1], clamp);
+          const blend = u*u*(3-2*u);
+          h = turn.map((v,j) => v*(1-blend) + h[j]*blend/w);
+        }
+        if (panel01 && i === 0 && frame < 330) {
+          // Bridge the manual entry to the first tracked pose (F313).
+          // Apply the horizontal foreshortening in screen space, then
+          // smoothly hand back to the original track before the title.
+          const u = interpolate(frame, [313,330], [0,1], clamp);
+          const scaleX = 0.64 + 0.36 * u*u*(3-2*u);
+          const dx = interpolate(frame, [303,304,305,306,307,308,310,313],
+            [-249,-218,-209,-195,-173,-150,-88,0], clamp);
+          h = [...h];
+          const rise = interpolate(frame, [304,308,313,318], [0.48,0.48,0.12,0], clamp);
+          for (let k = 0; k < 3; k++) {
+            h[k] = scaleX * h[k] + dx * h[6 + k];
+            h[3+k] = (1-rise) * h[3+k] + rise * 235 * h[6+k];
+          }
         }
         const blockTop = opening ? 34 : 48;
         // Move title and pill together without changing spacing within either text block.
         const titleGap=layout.lineHeight===1 ? layout.size*(layout.hangulBoundary ? 0 : .105) : layout.size*.06;
-        const pillGap=layout.lineHeight===1 ? 1.5*Math.max(24,layout.size*.25) : layout.size*.32;
+        // CJK line boxes already include clearance below the glyphs.
+        // Keep the six-line dock and Latin layout on their original tracks.
+        const pillGap = layout.lineHeight === 1 && !layout.leftShift
+          ? Math.max(14, layout.size * (layout.hangulBoundary ? .12 : .17))
+          : layout.lineHeight === 1 ? 1.5 * Math.max(24, layout.size * .25) : layout.size * .32;
         const top = layout.leftShift&&i===2&&!video ? (video?55:725) : [blockTop, blockTop+layout.artistHeight+titleGap, blockTop+layout.artistHeight+layout.titleHeight+titleGap+pillGap][i];
         // Homographies are equivalent up to sign, but CSS clips negative w.
         // Normalize around the actual text, not the entire composition origin.
-        if (h[6] * (x + 350) + h[7] * (top + 70) + h[8] < 0) {
+        if (h[6] * (rightArtist && frame < 342 ? x : x + 350) + h[7] * (top + 70) + h[8] < 0) {
           h = h.map((v) => -v);
         }
-        // Mirror only the entry displacement, not the glyphs: the opening copy
-        // must approach its settled anchor from the right.
-        if (opening && i < 2 && frame < 60) {
-          const settled = sample(t, 60);
-          const [sx, sy, tx, ty] = copyCalibration.opening[i];
-          const projectX = (m: number[], px: number, py: number) => (m[0] * px + m[1] * py + m[2]) / (m[6] * px + m[7] * py + m[8]);
-          const delta = Math.max(0, projectX(settled, sx*x+tx, sy*top+ty) - projectX(h,x,top)) * 2;
-          h = [...h]; h[0] += delta * h[6]; h[1] += delta * h[7]; h[2] += delta * h[8];
+        // Panel 03 at 60 fps. Keep the credit block on one plane from
+        // the first visible edge through the two rises in the manual master.
+        if (opening && frame < 38) {
+          const [left,y,sx,sy,slope,depth] = sample([
+            [3,1129,245,1.45,1.22,-.10,3.4],
+            [4,970,273,.82,.85,-.11,3.1],
+            [5,838,296,.59,.70,-.141,2.95],
+            [6,712,310,.41,.64,-.113,2.43],
+            [7,562,310,.35,.61,-.075,2.15],
+            [8,442,310,.37,.63,-.08,1.65],
+            [9,371,310,.41,.67,-.064,1.26],
+            [10,321,305,.47,.71,-.04,1.03],
+            [12,254,295,.61,.81,-.018,.6],
+            [14,210,291,.68,.79,-.011,.36],
+            [16,178,289,.75,.84,-.008,.23],
+            [17,165,288,.78,.86,-.006,.21],
+            [18,154,278,.81,.88,-.005,.17],
+            [20,134,238,.85,.91,-.003,.12],
+            [22,118,195,.88,.94,-.002,.09],
+            [24,105,176,.90,.96,0,.07],
+            [26,95,176,.92,.97,0,.05],
+            [28,87,176,.94,.98,0,.04],
+            [29,83,174,.945,.98,0,.035],
+            [30,80,155,.95,.99,0,.03],
+            [31,76,124,.96,.99,0,.025],
+            [32,72,93,.97,1,0,.02],
+            [34,66,72,.98,1,0,.015],
+            [42,61,75,1,1,0,0],
+          ],frame);
+          const k=depth/1000;
+          const origin=2904+left-(layout.leftShift?300:0);
+          const anchorY=top+layout.size*.09;
+          const a=sx-origin*k,b=slope-y*k;
+          const turn=[a,0,origin-a*x,b,sy,y-b*x-sy*anchorY,-k,0,1+k*x];
+          // Once the title appears, move it and the pill by the same
+          // screen displacement so the final spacing holds during the rise.
+          if (i > 0) {
+            const settle = interpolate(frame,[32,38],[0,1],clamp);
+            const remaining = 1 - settle*settle*(3-2*settle);
+            h = [...h];
+            for (let j=0; j<3; j++) {
+              h[j] += (left-60)*remaining*h[6+j];
+              h[3+j] += (y-46)*remaining*h[6+j];
+            }
+          } else {
+            const w=h[6]*x+h[7]*anchorY+h[8];
+            const u=interpolate(frame,[32,38],[0,1],clamp);
+            const blend=u*u*(3-2*u);
+            h=turn.map((v,j)=>v*(1-blend)+h[j]*blend/w);
+          }
         }
         const lines = values[i].split("\n");
         const longest = Math.max(1, ...lines.map((l) => l.length));
@@ -370,7 +491,7 @@ const MovingCopy: React.FC<{
               width: data.width,
               height: 834,
               transform: matrix(h),
-              opacity: video
+              opacity: video || (opening && i !== 1)
                 ? 1
                 : sideFade
                   ? Math.pow(
@@ -431,7 +552,7 @@ const Scene: React.FC<{
   socialCenter?: boolean;
 }> = ({ name, props, socialCenter = false }) => {
   const theme=templateTheme(props);
-  const openingLayout=useCopyLayout(props.artistName,props.songTitle,'Godz',1113,540,227.5);
+  const openingLayout=useCopyLayout(artistCredits(props),props.songTitle,'Godz',1113,540,227.5);
   const progressGradientId = React.useId().replace(/:/g, "");
   const { fps } = useVideoConfig();
   const frame = (useCurrentFrame() * 60) / fps;
@@ -543,6 +664,19 @@ const Scene: React.FC<{
   const sy=sx/(socialCenter?2864/1668:1);
   const photoSource=[sx,0,(photoWidth-1280*sx)*(imageCrop?.x??.5),0,sy,(photoHeight-720*sy)*(imageCrop?.y??1/3),0,0,1];
   const photoOutline = data.photoMasks?.[String(Math.round(frame))];
+  // Panels 01 and 04: the tracked texture exits before the matte reaches the edge.
+  // Extend the photo to the visible mask without moving the player controls.
+  // The right matte collapses to a placeholder at F303, when its logo enters.
+  const exitingSide = name === 'left' ? frame < 306 : name === 'right' && frame < 303;
+  if (exitingSide && frame >= 280 && photoOutline?.length) {
+    const inv = inverse(photoH);
+    for (const [x,y] of photoOutline) {
+      const w = inv[6]*x + inv[7]*y + inv[8];
+      if (w <= 1e-6) continue;
+      photoSource[2] = Math.min(photoSource[2], (inv[0]*x + inv[1]*y + inv[2])/w - 1);
+      photoSource[5] = Math.min(photoSource[5], (inv[3]*x + inv[4]*y + inv[5])/w - 1);
+    }
+  }
   const directPhoto = center && frame >= 250 && frame <= 288 && !!photoOutline?.length;
   let imagePlane = photoH;
   if (directPhoto) {
